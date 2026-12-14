@@ -1,0 +1,28 @@
+{
+    "name": "msova/24u-library-server",
+    "description": "Library REST API",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Msova\\24uLibraryServer\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Martin Sova",
+            "email": "m.sova@nubeo.eu"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "slim/slim": "^4.0",
+        "slim/psr7": "^1.8",
+        "php-di/php-di": "^7.1",
+        "zircote/swagger-php": "^7.15",
+        "vlucas/phpdotenv": "^5.8",
+        "robmorgan/phinx": "^0.16.12"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.5"
+    }
+}
