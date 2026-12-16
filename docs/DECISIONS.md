@@ -1,0 +1,118 @@
+# Library – registr technických rozhodnutí
+
+Revize 3 | 15. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
+
+## 1. Stack, architektura a prostředí
+
+| ID | Oblast | Řešení | Stav |
+|---|---|---|---|
+| D-01 | OS a IDE | macOS, PhpStorm backend, WebStorm frontend | Potvrzeno |
+| D-02 | Backend | PHP 8.x (cílově 8.6.x, lokálně hlášeno 8.6.0), Slim 4, Slim PSR-7, Composer, PHP-DI | Potvrzeno; kompatibilitu všech balíčků ověřit |
+| D-03 | DB | MariaDB, PDO/pdo_mysql, parametrizované dotazy | Potvrzeno |
+| D-04 | Migrace | Phinx, bez ORM | Potvrzeno |
+| D-05 | Frontend | Vue 3 + Vite + TypeScript, Vue Router, Pinia, Axios | Potvrzeno |
+| D-06 | Styling | Vlastní SCSS; PrimeVue | Potvrzeno; Tailwind nezavádět bez potřeby |
+| D-07 | Provoz | Apache/PHP, Docker Compose; společný origin API a UI | Potvrzeno; fyzické nastavení ověřit |
+| D-08 | Git | Dva samostatné veřejné repozitáře, logické commity, nezávislé verze | Potvrzeno; Compose v backendu; koordinace verzí k ověření |
+| D-09 | CI/CD | CI podle kapacity: build, testy, composer audit, npm audit (pokud npm); bez CD | Potvrzený směr, implementace otevřená |
+| D-10 | Auth | Vlastní opaque access/refresh token pair, bez podpisu, absolutní expirace | Potvrzeno |
+| D-11 | Tisk | CSS @media print a tisk prohlížeče | Potvrzeno |
+| D-12 | Testy | PHPUnit unit a integrace s MariaDB, smoke testy; další testy podle kapacity | Potvrzeno; k6, Vitest/Playwright volitelně |
+| D-13 | DB tooling | DataGrip | Potvrzeno |
+| D-14 | API dokumentace | OpenAPI + Swagger UI, swagger-php jako zamýšlená knihovna | Potvrzeno; způsob integrace ověřit |
+| D-15 | Architektura | Jednoduchý modulární monolit, vrstvy uvnitř modulů | Potvrzeno |
+| D-16 | API | Contract-first návrh kontraktů, REST, OpenAPI | Potvrzeno |
+| D-17 | Implementace | Vertical slices po malých celcích | Potvrzeno |
+| D-18 | Transakce | Orchestrace v aplikační vrstvě | Potvrzeno |
+| D-19 | Schéma | Změny výhradně Phinx migracemi | Potvrzeno |
+| D-20 | Configuration & Metadata | YAML/Symfony YAML, PHP dotenv, typed readonly Options, CORS, metadata | Potvrzeno |
+| D-21 | Validation | Respect/Validation, samostatné request validátory | Potvrzeno |
+| D-22 | Logging | Monolog, PSR-3, Request ID, strukturované logy | Potvrzeno |
+| D-23 | Secrets & Initialization | .env mimo Git, runtime env, GitHub Secrets/Variables, idempotentní inicializace admina | Potvrzeno |
+| D-24 | Datový model | Pět tabulek, autor v knize, UUID v7, bez scheduleru | Potvrzeno; detail viz DATA_MODEL.md |
+
+### Modulární monolit
+
+Jedna PHP aplikace, jedna MariaDB, žádné microservices. Logické moduly `Users`, `Auth`, `Books`, společná infrastruktura a konfigurace. Návrh struktury (přizpůsobit existujícím souborům, bez zbytečných prázdných složek): `src/Auth/`, `src/Users/`, `src/Books/`, `src/Shared/`, `src/Configuration/`, `public/index.php`, `config/`, `tests/Unit/`, `tests/Integration/`, `bin/`, adresář migrací dle Phinx konfigurace. Namespace `Library\\` → `src/` je dosavadní návrh bootstrapu; ověřit skutečný composer.json. Controllers řeší HTTP, validátory vstupy, služby use cases a transakce, repositories PDO. DI composition root při bootstrapu. Nevytvářet abstrakce bez potřeby, event bus ani generické repository. PHP klasicky zpracovává jednotlivé requesty.
+
+### Nasazení – cílový návrh
+
+- Dva sibling repozitáře, např. `library-backend/` a `library-frontend/`; názvy jsou ilustrativní. Compose v backendu s přístupem k frontend build contextu je schválený směr, ověřit až při integraci. Nevytvářet třetí repo bez důvodu.
+- Multi-stage Docker build: Node/npm sestaví frontend; Composer připraví PHP závislosti; finální Apache/PHP image obsahuje výstupy, bez Node za běhu. MariaDB v samostatném kontejneru s persistentním volume. Podpora ARM64 i AMD64 jako cíl.
+- Apache DocumentRoot `public/`; API přesměrovat do front controlleru, statický frontend obsluhovat přímo. Dev server může běžet na jiném portu; případně proxy. Nativní Apache mimo Docker není požadován; lokální PHP server je vývojový.
+- DB healthcheck, Phinx migrace, idempotentní inicializace admina, až poté Apache. Selhání zastaví start. Migrace/inicializace nikdy nespouštět při HTTP requestu. Samostatný CLI postup pro lokální vývoj.
+- Připojení DataGrip k lokálně publikované DB na loopback portu (např. 3307) je návrh; v produkci DB veřejně nevystavovat.
+
+## 2. Datový model a duplicity
+
+Viz `DATA_MODEL.md` (schválený logický model; přesný SQL/Phinx mapping se ověří). Autor je přímo v `books`, nepovinné given names reprezentované prázdným řetězcem. UNIQUE(title, author_given_names, author_family_name, publication_year). Normalizovat mezery, zachovat diakritiku, case-insensitive porovnání. Iniciály a složená/ jednoslovná jména jsou přípustná. Žádné automatické rozdělování volného textu bez schváleného importního pravidla. UUID v7 generované aplikací, v API standardní text. Nativní UUID v MariaDB a `ramsey/uuid` jsou implementační návrhy; ověřit Phinx, verze a mapping. Nepoužívat druhé numerické ID. Hodnocení je admin atribut, DECIMAL(2,1) NULL, 0,5–5 po 0,5.
+
+## 3. Import/export
+
+Potvrzený upload JSON z klienta na server a zákaz duplicit. Potvrzeno: validovat strukturu a jednotlivé záznamy, přeskočit nevalidní a duplicitní položky a vrátit souhrn; nevalidní JSON odmítnout celý, neočekávanou DB chybu rollbackovat. Import v jedné transakci, 5 MiB / 1000 položek; souhrn úspěchů, duplicit a chyb. Limity exportu ve stejném rozsahu jako import jsou návrh dle uživatelova směru; export nekrátit. Sdílet validaci s ručním CRUD; opakovaný import je idempotentní z hlediska stavu dat. Schváleno `schemaVersion: 1` a pole `books` se strukturovaným autorem; viz examples/books.schema.json a API_DESIGN.md. Export bez interních ID ve stejném formátu, round-trip test; bonus.
+
+## 4. Bezpečnost a autentizace
+
+- Jeden inicializovaný admin, žádná registrace, správa uživatelů, role, `can_manage_users`, `is_active`, OIDC ani externí identity. `users` a `user_credentials` jsou oddělené kvůli modulární hranici.
+- Argon2id (`password_hash` / `password_verify`), automatický salt uvnitř hashe, žádný pepper. Ověřit podporu v PHP a Dockeru. Rehash podle potřeby; konkrétní parametry ověřit.
+- Opaque tokeny generovat nezávisle pomocí `bin2hex(random_bytes(32))` (64 hex znaků; 256 bitů entropie); SHA-256 binární hash do DB, ne token samotný. Bez certifikátu, HMAC a digitálního podpisu.
+- Access token 15 min v paměti klienta, refresh v HttpOnly cookie, Secure pro HTTPS, SameSite (Lax je návrh). Autentizační relace max. 8 h od loginu, absolutní expirace bez prodlužování. Access nesmí překročit expiraci relace. Konfigurovatelné TTL, bezpečné limity validovat.
+- Každý login vytvoří novou relaci, současné relace povoleny. Při refreshi atomicky rotovat oba tokeny; access hash přepsat v relaci; spotřebované refresh hashe ponechat pro reuse detection. Při reuse aktivní relace revokovat celou relaci; logout pouze aktuální relaci. Kontrolovat stav relace při každém chráněném requestu. Viz SECURITY.md: BroadcastChannel pro události, Web Locks návrh koordinace; rate limiting schválen, přesná implementace otevřená.
+- Bez automatického úklidu/scheduleru. Expirace vždy vynucená nezávisle na fyzickém odstranění dat. Bez evidence IP/User-Agent/názvu zařízení v session modelu. Bez logování hesel, hashů, tokenů a cookies.
+- HTTPS v produkci. Parametrizované SQL, serverová autorizace, žádné detaily výjimek v produkci. CORS není CSRF ochrana. XSS: neinterpretovat anotaci jako HTML. 
+
+## 5. Konfigurace, secrets a inicializace (D-20, D-23)
+
+`config/appsettings.yaml` + `config/appsettings.{environment}.yaml`, `APP_ENV` vybírá development/testing/production (výchozí production). Lokální `.env` přes phpdotenv; skutečné env mají přednost. Explicitní mapping env overrides, sloučení v paměti, validace při bootstrapu, typed readonly Options přes PHP-DI. Seznamy přepisovat jako celek (doporučený detail, ověřit); nedělat vlastní univerzální framework ani dynamický reload. Stejná konfigurace pro HTTP/CLI/migrace, secrets nevypisovat. Sekce `app`, `database`, `auth.tokens/password/cookies`, `cors`, `import`, `logging`, `swagger`, `initialization.admin`, případně `build`.
+
+Běžné YAML a `.env.example` do Git; `.env` a skutečné secrets mimo Git i build context/image. Lokální a cílový server vlastní env soubor, CI environment variables a GitHub Secrets/Variables podle potřeby, dočasná izolovaná testovací DB může použít nesenzitivní testovací hodnoty. Runtime konfiguraci negenerovat do fyzického appsettings. Build metadata (verze, SHA, build number/date) mohou být později generována do `build.yaml` v CI, bez secrets; konkrétní mechanismus návrh. SemVer, FE/BE nezávisle, základ backendu 0.1.0; `/api/info` návrh metadata endpointu, podrobnosti prostředí/sestavení nezveřejňovat v produkci. `/api/health` existuje.
+
+Inicializace po migracích, mimo request: `initialization.admin.enabled`, username, givenNames/familyName; heslo v `INITIAL_ADMIN_PASSWORD`, nikdy v komentáři ani commitu. Vytvořit user a credentials v transakci, opakovaný start nepřepisuje heslo ani účet. Chybějící heslo při neexistujícím adminovi = srozumitelná chyba a stop startu. Po úspěšném založení lze secret odstranit a znovu vytvořit app kontejner. CLI `bin/initialize.php` je návrh názvu; ne tvrdit, že existuje. Přesná výchozí jména admina jsou návrh.
+
+CORS konfigurovat (enabled, allowedOrigins/methods/headers, exposedHeaders, allowCredentials, maxAge). Produkce stejný origin = vypnuto, development explicitní origin (např. localhost:5173, zatím příklad). Bez wildcard s credentials, OPTIONS před auth, CORS i pro chyby, Vary: Origin, případná CSRF hlavička v allowlistu. `X-Request-ID` exposed header podle potřeby. Secure cookie nevypínat mimo lokální HTTP vývoj.
+
+## 6. Validace, logování a API konvence
+
+Respect/Validation pro typy, formáty, povinné hodnoty a délky. Business pravidla závislá na DB v aplikačních službách, integrita v DB. Problem Details RFC 9457, `application/problem+json`, validace 422 s `errors`, malformed JSON 400, duplicita 409, 401/403 podle skutečného důvodu. API `/api`, JSON camelCase, DB snake_case, UTC ISO 8601 na drátu. Bez explicitního API verzování v aktuálním rozsahu. Detailní pracovní kontrakty viz API_DESIGN.md; nové detaily jsou označeny jako návrh.
+
+Monolog přes `Psr\\Log\\LoggerInterface`, konfigurovatelné log level/format, JSON stderr v Dockeru, text lokálně. Request ID v logu a `X-Request-ID` v odpovědi, měřit dobu zpracování; logovat bezpečnostní události, CRUD/import souhrn a neočekávané chyby. Nesbírat celé request bodies, auth headers, secrets, cookies ani hashe. Souborové logy/rotace jen podle potřeby. Žádný externí logging stack ani auditní tabulka.
+
+## 7. API rozsah (detail viz API_DESIGN.md)
+
+| Metoda | Cesta | Přístup |
+|---|---|---|
+| GET | /api/health | Veřejný, ověřený endpoint |
+| GET | /api/info | Veřejná minimální metadata, návrh |
+| GET | /api/books | Veřejný |
+| GET | /api/books/{id} | Veřejný |
+| GET | /api/books/print | Veřejný, bez stránkování |
+| GET | /api/capabilities | Veřejný, návrh názvu |
+| POST | /api/books | Admin |
+| PUT | /api/books/{id} | Admin, rozšíření |
+| DELETE | /api/books/{id} | Admin, rozšíření |
+| POST | /api/books/import | Admin |
+| GET | /api/books/export | Admin, bonus |
+| POST | /api/auth/login | Veřejný, s ochranou |
+| POST | /api/auth/refresh | Refresh cookie + CSRF ochrana |
+| POST | /api/auth/logout | Auth/refresh podle finálního kontraktu, CSRF ochrana |
+| GET | /api/auth/me | Auth |
+
+Statické cesty import/export nesmějí kolidovat s UUID route. Žádné /api/users ani /api/authors pro CRUD. Detailní DTO, cookie a error kontrakty viz API_DESIGN.md a SECURITY.md.
+
+## 8. Doplnění revize 3
+
+| ID | Rozhodnutí | Stav |
+|---|---|---|
+| D-25 | Serverové stránkování, filtr a sort; výchozí pageSize 10, klient volí velikost | Potvrzeno; max 100 návrh |
+| D-26 | Smart Search napříč zobrazenými sloupci, serverový | Potvrzeno; tokenizace/LIKE a accent-insensitive vyhledávání návrh |
+| D-27 | Samostatný print endpoint se stejnými filtry a sortem, bez stránkování | Potvrzeno |
+| D-28 | Veřejná metadata limitů importu/exportu; /api/capabilities | Potvrzený směr; název a DTO návrh |
+| D-29 | Login modal, podmíněné admin akce, avatar/menu, detail overlay Drawer s URL, create/edit bez vlastní URL | Potvrzeno; jediný katalog bez /admin/books je návrh vyplývající z požadavku |
+| D-30 | Vue-i18n, pouze čeština; zdrojový kód anglicky | Potvrzeno |
+| D-31 | Mobile-first, SCSS breakpointy xs/sm/md/lg/xl/xxl, CSS custom properties, LayoutStore, jeden ResizeObserver, v-breakpoint | Potvrzeno |
+| D-32 | Storybook pro vlastní složené komponenty | P2 bonus, neblokuje zadání |
+| D-33 | Codex: společné docs v backendu, vlastní AGENTS/README/DEVELOPMENT_STATUS v každém repo | Potvrzeno |
+| D-34 | Idempotency-Key pro POST books | Návrh odložit; UNIQUE + blokace double submit, žádný blind retry |
+| D-35 | Bezpečnost: refresh HttpOnly cookie, access v paměti, obecná chyba loginu, rate limiting, bez citlivých logů | Potvrzeno; detail koordinace a úložiště limiteru viz SECURITY.md |
+
+Zadavatel 15. 12. potvrdil framework, TypeScript, vlastní JSON formát, admin hodnocení a Docker jako způsob nasazení. Tato odpověď neznamená schválení všech našich bonusů zadavatelem.

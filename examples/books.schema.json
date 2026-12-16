@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Library books import v1",
+  "description": "Fully valid file. Runtime validates envelope then each item separately; current year, normalized nonempty text and duplicates checked by application.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "books"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "books": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/book"
+      }
+    }
+  },
+  "$defs": {
+    "book": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "author",
+        "publicationYear"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "\\S"
+        },
+        "author": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "familyName"
+          ],
+          "properties": {
+            "givenNames": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 255
+            },
+            "familyName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "\\S"
+            }
+          }
+        },
+        "publicationYear": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Application additionally rejects years greater than current year."
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10000
+        },
+        "rating": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0.5,
+          "maximum": 5,
+          "multipleOf": 0.5
+        }
+      }
+    }
+  }
+}

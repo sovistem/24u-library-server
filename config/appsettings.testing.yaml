@@ -1,0 +1,2 @@
+# Inherit base settings. Supply isolated database credentials at test runtime.
+{}

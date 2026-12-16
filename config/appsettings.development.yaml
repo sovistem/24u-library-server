@@ -1,0 +1,20 @@
+app:
+  debug: true
+
+auth:
+  cookies:
+    # Local HTTP development only.
+    secure: false
+
+logging:
+  level: debug
+  format: text
+
+swagger:
+  enabled: true
+
+cors:
+  enabled: true
+
+  allowedOrigins:
+    - "http://localhost:5173"

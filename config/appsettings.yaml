@@ -1,0 +1,90 @@
+app:
+  name: Library
+  debug: false
+  timezone: UTC
+  version: "0.1.0"
+
+database:
+  driver: mysql
+  host: localhost
+  port: 3306
+  name: library
+  charset: utf8mb4
+
+auth:
+  tokens:
+    # Number of random bytes used to generate a token.
+    tokenLengthBytes: 32
+
+    # Access token lifetime in seconds (15 minutes).
+    accessTokenTtlSeconds: 900
+
+    # Absolute session lifetime in seconds (8 hours).
+    sessionTtlSeconds: 28800
+
+  password:
+    algorithm: argon2id
+
+  cookies:
+    refreshTokenName: library_refresh_token
+    httpOnly: true
+    secure: true
+    sameSite: Lax
+
+import:
+  # Maximum uploaded file size in bytes (5 MiB).
+  maxFileSizeBytes: 5242880
+
+  # Maximum number of books per import.
+  maxItems: 1000
+
+logging:
+  channel: library
+
+  # Minimum severity of recorded events.
+  level: info
+
+  # Supported outputs: stderr, file.
+  output: stderr
+
+  # Supported formats: json, text.
+  format: json
+
+  # Used only when output is set to file.
+  file:
+    path: var/log/library.log
+    maxFiles: 7
+
+  request:
+    enabled: true
+    includeDuration: true
+    includeRequestId: true
+
+swagger:
+  enabled: false
+
+cors:
+  # Enable cross-origin resource sharing.
+  enabled: false
+
+  # Explicit list of trusted frontend origins.
+  allowedOrigins: [ ]
+
+  allowedMethods:
+    - GET
+    - POST
+    - PUT
+    - DELETE
+    - OPTIONS
+
+  allowedHeaders:
+    - Content-Type
+    - Authorization
+
+  exposedHeaders: [ ]
+
+  # Allow credentialed requests (e.g. refresh token cookie).
+  allowCredentials: true
+
+  # Preflight response cache lifetime in seconds.
+  maxAge: 600

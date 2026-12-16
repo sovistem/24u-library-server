@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "books": [
+    {
+      "title": "Duna",
+      "author": {
+        "givenNames": "Frank",
+        "familyName": "Herbert"
+      },
+      "publicationYear": 1965,
+      "annotation": "Příběh pouštní planety Arrakis.",
+      "rating": 4.5
+    },
+    {
+      "title": "R.U.R.",
+      "author": {
+        "givenNames": "Karel",
+        "familyName": "Čapek"
+      },
+      "publicationYear": 1920,
+      "annotation": null,
+      "rating": null
+    },
+    {
+      "title": "Hobit",
+      "author": {
+        "givenNames": "J. R. R.",
+        "familyName": "Tolkien"
+      },
+      "publicationYear": 1937,
+      "annotation": "Dobrodružná cesta Bilba Pytlíka.",
+      "rating": 5
+    },
+    {
+      "title": "Bílá nemoc",
+      "author": {
+        "givenNames": "Karel",
+        "familyName": "Čapek"
+      },
+      "publicationYear": 1937,
+      "rating": 3.5
+    },
+    {
+      "title": "1984",
+      "author": {
+        "givenNames": "George",
+        "familyName": "Orwell"
+      },
+      "publicationYear": 1949
+    }
+  ]
+}

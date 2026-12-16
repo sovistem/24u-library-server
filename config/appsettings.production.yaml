@@ -1,0 +1,20 @@
+app:
+  debug: false
+
+database:
+  host: mariadb
+
+auth:
+  cookies:
+    secure: true
+
+logging:
+  level: info
+  output: stderr
+  format: json
+
+swagger:
+  enabled: false
+
+cors:
+  enabled: false
