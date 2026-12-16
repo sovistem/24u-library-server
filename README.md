@@ -15,7 +15,7 @@ composer test
 cp -n .env.example .env
 ```
 
-Set a private `DB_PASSWORD` in the local `.env` and check that `DB_USERNAME` is set. The copy command preserves an existing file. If you already provide both credentials through the process environment, you can skip the copy. Start the server from the repository root.
+Set a private `DB_PASSWORD` in the local `.env` and check that `DB_NAME` and `DB_USERNAME` are set. If you have an older `.env`, add `DB_NAME=library` or use the name of your existing database. The copy command preserves an existing file. If you already provide all three values through the process environment, you can skip the copy. Start the server from the repository root.
 
 ```sh
 php -S localhost:8080 -t public public/index.php
@@ -92,10 +92,11 @@ The testing file inherits the base settings. Selecting `testing` alone does not 
 
 | Variable | Purpose |
 |---|---|
-| `DB_HOST`, `DB_NAME` | Optional overrides for the YAML host and database name |
+| `DB_HOST` | Optional override for the YAML host |
+| `DB_NAME` | Required database name from runtime variables or `.env`. There is no YAML fallback. |
 | `DB_PORT` | Optional decimal port from 1 through 65535 |
 | `DB_USERNAME`, `DB_PASSWORD` | Required application credentials from runtime variables or `.env` |
-| `DB_ROOT_PASSWORD` | Reserved for MariaDB initialization |
+| `DB_ROOT_PASSWORD` | Required by Compose for MariaDB initialization only |
 | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | Reserved for the future administrator setup command |
 
 The loader enforces UTC, the PDO `mysql` driver, `utf8mb4` and disabled production debug output. Tokens require 32 random bytes. Access lifetime is 1–900 seconds and cannot exceed the session lifetime of 1–28800 seconds. These are configuration checks. Authentication, cookie handling and import are still pending.
@@ -150,7 +151,9 @@ The public catalog will support list, detail and filtered printing. Administrato
 
 The backend uses Slim 4 and PSR-7. Composer also provides PHP-DI, Symfony YAML, phpdotenv, Monolog, Phinx, Respect/Validation, ramsey/uuid, swagger-php and PHPUnit. The separate frontend targets Vue 3, Vite, TypeScript, PrimeVue, SCSS, Router, Pinia, Axios and vue-i18n.
 
-The planned deployment uses sibling backend and frontend repositories, Apache/PHP and MariaDB with persistent storage. Compose will run migrations and initialize the first administrator before Apache starts. Repeated starts must preserve credentials and data. Docker files and verified clean-install instructions are pending.
+The local Compose configuration passes the same value to PHP as `DB_NAME` and to MariaDB as `MARIADB_DATABASE` for initialization. Changing this value later does not rename a database on an existing volume.
+
+The planned deployment uses sibling backend and frontend repositories, Apache/PHP and MariaDB with persistent storage. Compose runs Phinx before Apache starts. Administrator setup and frontend packaging are still pending.
 
 ## Project references
 
@@ -163,3 +166,74 @@ See [development status](DEVELOPMENT_STATUS.md), [requirements](docs/REQUIREMENT
 - [ ] Document verified frontend, API, Swagger and isolated integration test commands.
 - [ ] Exercise the public catalog, printing, validation, duplicate handling and import.
 - [ ] Check Git and image contents for secrets and remove obsolete planning notes.
+
+## Local backend and MariaDB with Compose
+
+See the [Czech Docker walkthrough](docs/DOCKER_3_3.md) for the standalone image. To run both services, start Docker and run `cp -n .env.example .env` from the backend root if needed. Set DB_NAME, DB_USERNAME and separate private DB_PASSWORD and DB_ROOT_PASSWORD values before first start. Keep the application account distinct from root. Use single quotes for literal values containing dollar signs. The template selects local development. Set BACKEND_PORT if 8080 is busy.
+
+```sh
+docker compose config -q
+docker compose up --build -d --wait
+docker compose ps
+curl -i http://127.0.0.1:8080/api/health
+docker compose down
+```
+
+1. Validate quietly to avoid printing resolved credentials. Compose reads the host environment and local .env. Only explicitly mapped variables reach each container.
+2. Build the backend and start both services in the background. The MariaDB health check waits for a connection and InnoDB initialization before Compose starts the backend migration command.
+3. Check service status. The backend uses mariadb:3306 on the default Compose network in every environment. Only Apache publishes a host port, bound to loopback.
+4. Check HTTP routing using the selected port. Health opens no DB connection.
+5. Stop and remove the containers and network. The named database volume mounted at /var/lib/mysql survives. Use the same Compose project and credentials on subsequent starts. Editing initialization variables does not update existing accounts or rename databases.
+
+For a separate end-to-end check run `sh tests/Docker/compose.sh` with Docker Compose, OpenSSL and curl installed. This script uses a unique project, temporary credentials and a random port. It checks PHP-DI and PDO before and after container recreation and compares the InnoDB file identity. Each run retains a new test volume and reports its name. It also inserts a synthetic book and verifies it survives the second startup.
+
+## Database migrations
+
+[phinx.php](phinx.php) loads APP_ENV and the same configured PDO connection as the API. Run `docker compose up --build -d --wait` after adding migrations. Compose waits for MariaDB, then runs Phinx inside the backend container. A nonzero exit stops startup before Apache. The standalone image still starts Apache directly for database-free HTTP tests.
+
+Inspect a running installation with `docker compose exec backend vendor/bin/phinx status`. Expect one row marked up per applied migration. Phinx records versions in phinxlog. Add new timestamped files under [database/migrations](database/migrations) for subsequent schema changes. The migrations use MariaDB SQL for native UUIDs, Unicode collation and named constraints. MariaDB DDL may commit implicitly. Inspect a failed migration before retrying.
+
+For a separate local CLI installation, verify the target database first. Run `vendor/bin/phinx status` and `vendor/bin/phinx migrate --no-interaction` from the backend root with a reachable DB_HOST and DB_PORT. The Compose database has no published host port by default.
+
+Run `sh tests/Docker/migrations.sh` for the isolated migration test. It uses a unique project, synthetic credentials and a memory-backed data directory. It applies the migrations, rolls them back, reapplies them and checks actual table names. The optional argument selects a MariaDB image. Rollback drops the application tables and their data. Keep this test isolated from persistent databases.
+
+## Backend Docker image
+
+From the repository root with Docker running, build the image and run the isolated smoke test.
+
+```sh
+docker build -t library-backend:3.3 .
+sh tests/Docker/smoke.sh
+```
+
+The final dot selects the build context. [.dockerignore](.dockerignore) allows only the backend inputs. The migration directory and Phinx configuration are included. Keep secrets out of the image.
+
+1. The [Dockerfile](Dockerfile) starts with PHP 8.6 and Apache, selects production PHP settings, installs the MariaDB driver and checks Argon2id support.
+2. The dependencies stage adds Composer and unzip. It installs production packages from the lock file and checks platform requirements. Docker can reuse this layer when only PHP source files change.
+3. The runtime stage copies the installed packages and application files into the PHP base. [Apache](docker/apache.conf) serves only `public/` and forwards unmatched paths to Slim. The build checks Apache syntax. Apache starts when the container runs.
+
+The [smoke test](tests/Docker/smoke.sh) uses curl with retry support and a temporary container on a random loopback port. It checks health, private paths, production Swagger settings, installed features and excluded files. The exit trap stops the container and Docker removes it.
+
+For a manual local check, run this in the foreground with synthetic settings.
+
+```sh
+docker run --rm -p 127.0.0.1:8080:80 \
+  -e APP_ENV=production -e DB_NAME=library_test -e DB_USERNAME=test_user -e DB_PASSWORD=synthetic \
+  library-backend:3.3
+```
+
+In another terminal run `curl -i http://127.0.0.1:8080/api/health`. Expect HTTP 200 and `{"status":"ok"}`. Port 8080 on the host maps to port 80 in the container. Stop Apache with Ctrl+C. This backend check uses no database, persistent volume or frontend.
+
+## MariaDB integration tests
+
+PHP-DI opens one connection per container when a consumer first requests `PDO`. Install `pdo_mysql` locally. The connection uses native prepared statements, exception mode, associative rows and UTC. Database host and name cannot contain semicolons or null bytes.
+
+Run the full schema and PDO suite from the backend root with Docker Compose, OpenSSL, local Composer dependencies and PHP CLI with proc_open available.
+
+```sh
+sh tests/Docker/migrations.sh mariadb:11.8
+```
+
+The script runs PHPUnit after the final migration. It publishes only a random loopback port and passes the temporary database password and port to the test process. Direct PHPUnit runs without these settings skip the integration suite. The database is disposable and must be empty at the start of the suite.
+
+Tests verify UUID v7 round trips, case and accent comparisons, full-length unique keys, rating and year constraints, binary keys, cascading deletes and rollback. The concurrent test waits for MariaDB to report a second PHP process inserting the same book before committing the first transaction. The losing write must return error 1062 for uq_books_identity.

@@ -27,12 +27,20 @@ final readonly class DatabaseOptions
             throw new ConfigurationException('database.driver must be mysql.');
         }
 
+        if (strpbrk($host, ";\0") !== false) {
+            throw new ConfigurationException('database.host contains an invalid DSN character.');
+        }
+
         if (trim($host) === '') {
             throw new ConfigurationException('database.host must not be blank.');
         }
 
         if ($port < 1 || $port > 65535) {
             throw new ConfigurationException('database.port must be between 1 and 65535.');
+        }
+
+        if (strpbrk($name, ";\0") !== false) {
+            throw new ConfigurationException('database.name contains an invalid DSN character.');
         }
 
         if (trim($name) === '') {
@@ -50,6 +58,12 @@ final readonly class DatabaseOptions
         if ($charset !== 'utf8mb4') {
             throw new ConfigurationException('database.charset must be utf8mb4.');
         }
+    }
+
+    /** PDO receives credentials separately from the connection string. */
+    public function dsn(): string
+    {
+        return "{$this->driver}:host={$this->host};port={$this->port};dbname={$this->name};charset={$this->charset}";
     }
 
     /**

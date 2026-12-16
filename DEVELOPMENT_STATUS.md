@@ -1,6 +1,57 @@
 # Stav vývoje backendu
 
-16. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
+17. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
+
+## Krok 3.6 – databázová integrita, 17. 12. 2026
+
+- Nové DatabaseIntegrityTest, IntegrationDatabase a insertDuplicate.php. PdoFactoryTest sdílí izolované připojení. tests/Docker/migrations.sh spouští i PHPUnit na migrované tmpfs DB přes náhodný lokální port. README a DATA_MODEL aktualizovány. Žádné změny migrací ani produkčního kódu.
+- Mimo sandbox `sh tests/Docker/migrations.sh mariadb:latest` (lokální 11.0.2) a `sh tests/Docker/migrations.sh mariadb:11.8` (11.8.10) oba 6 → 1 → 6 tabulek, 10 testů / 42 kontrol na každém obrazu. Souběžné INSERT ve dvou PHP procesech, druhý odmítnut 1062. Testy bez projektové databáze nebo persistentních volumes.
+- `composer test` 122 testů / 429 kontrol. `vendor/bin/phpunit tests/Integration` bez testovacího prostředí po opravě volání Assert::markTestSkipped přeskočil všech 10 testů. `sh -n tests/Docker/migrations.sh`, `find tests/Integration tests/Support -name '*.php' -exec php -l {} \;` (5 souborů), `git diff --check` a `git diff --cached --check` prošly. Index zachován, původní změna OPEN_QUESTIONS nedotčena.
+- Vlna 3 dokončena na ARM64. AMD64, chybový start při selhání migrace a aplikační validace zatím neověřeny. Další krok 4.1 veřejný seznam knih podle API_DESIGN. Admin a auth v další vlně.
+
+## Krok 3.5 – Phinx, 16. 12. 2026
+
+- phinx.php sdílí konfiguraci a PDO s aplikací. Pět migrací v database/migrations, SQL pro MariaDB. Dockerfile a .dockerignore zahrnují migrace. Compose po healthchecku spustí Phinx 0.16.12 a při úspěchu Apache. Samostatný image nadále bez automatických migrací. README a DATA_MODEL aktualizovány.
+- `sh tests/Docker/migrations.sh mariadb:latest` (lokální obraz 11.0.2-MariaDB-1:11.0.2+maria~ubu2204) a `sh tests/Docker/migrations.sh mariadb:11.8` (11.8.10) prošly. Izolované tmpfs, migrate → rollback na 0 → migrate, fyzicky 6 → 1 → 6 tabulek včetně phinxlog, status 5 up.
+- `sh tests/Docker/compose.sh` s PHP 8.6.0 a MariaDB 11.8.10 prošel. Automatický start dvakrát, HTTP, PDO, stejný soubor InnoDB a zachovaná kniha. Docker testy mimo sandbox. Kontejnery a sítě odstraněny, volume library-test-a39d5b016c_database ponecháno. Skutečná data beze změny.
+- `php -l phinx.php` a `find database/migrations -name '*.php' -exec php -l {} \;` prošlo 6 souborů. `composer test` 122 testů, 429 kontrol. `sh -n tests/Docker/migrations.sh && sh -n tests/Docker/compose.sh && docker compose config -q`, `git diff --check` a `git diff --cached --check` prošly. Git index zachován.
+- Dále 3.6 ověřit zejména UUID round-trip, chování collation, souběh a hranice složeného UNIQUE, rating a FK cascade. Selhání migrace při startu nebylo simulováno. Admin, AMD64, frontend zatím neověřeny.
+
+## Krok 3.4 – Compose a sjednocení PHP, 16. 12. 2026
+
+- Export vysvětlení 3.3 v docs/DOCKER_3_3.md, aktuální ukázky PHP 8.6. Dockerfile sjednocen s lokálním PHP. Nové compose.yaml a tests/Docker/compose.sh, upraveny .env.example a README. Skutečný .env a Git index beze změny. Index stále obsahuje Dockerfile s 8.5, oba shell testy jsou nesledované.
+- `php -v` 8.6.0, `docker compose version` v5.6.1. `docker pull php:8.6-apache && docker pull mariadb:11.8` prošlo. `docker build -t library-backend:3.3 . && sh tests/Docker/smoke.sh` prošlo na PHP 8.6.0 aarch64, health OK a pět cest 404.
+- `sh tests/Docker/compose.sh` první pokus skončil při validaci před vytvořením služeb. Po izolaci negativního testu do podprocesu prošel celý běh. Testuje chybějící DB_ROOT_PASSWORD, start s healthcheckem, HTTP, PDO přes PHP-DI, oddělení root proměnných a stejný soubor ibdata1 po down/up. MariaDB 11.8.10. Docker mimo sandbox. Testovací kontejnery a síť odstraněny, volume library-test-c2db80abc0_database zachováno.
+- `docker compose config -q` prošlo i lokálně, skutečné účty ke spuštění nepoužity. `sh -n tests/Docker/compose.sh && sh -n tests/Docker/smoke.sh`, `composer test` (122 testů, 429 kontrol), `git diff --check` a `git diff --cached --check` prošly.
+- Dále 3.5 Phinx. MariaDB 11.8 a lokální port 8080 jsou pracovní volby. I-05 a I-07 zůstávají otevřené. AMD64, migrace, uchování aplikačních řádků, admin bootstrap, frontend a HTTPS zatím neověřeny.
+
+## Krok 3.3 – Apache/PHP v Dockeru, 16. 12. 2026
+
+- Nové Dockerfile, .dockerignore, docker/apache.conf a tests/Docker/smoke.sh. README popisuje sestavení a lokální spuštění. Index s předchozími změnami zůstal beze změny.
+- Docker mimo sandbox. `docker build -t library-backend:3.3 .` prošel dvakrát, po doplnění ServerName bez varování AH00558, `apache2ctl configtest` Syntax OK. Composer instalace z locku a kontrola platformy bez dev balíčků prošly.
+- `sh -n tests/Docker/smoke.sh` prošel. `sh tests/Docker/smoke.sh` prošel dvakrát na PHP 8.5.13 aarch64. Health vrátil očekávaný JSON, pět cest 404, pdo_mysql a Argon2id dostupné, bez .env, PHPUnit a Composeru. Testovací kontejnery zastaveny. Lokální image zůstává.
+- `composer test` prošel (122 testů, 429 kontrol). `git diff --check` a `git diff --cached --check` bez chyb.
+- AMD64 neověřeno. Další krok 3.4 Compose s MariaDB, healthcheck, síť a persistentní volume. Migrace, admin bootstrap a frontend zatím nejsou součástí image.
+
+## Krok 3.2 – povinné DB_NAME, 16. 12. 2026
+
+- Schválená varianta B. Loader vyžaduje DB_NAME z procesu nebo .env, bez náhradní hodnoty z YAML. Aktualizovány šablona, testy, README, DECISIONS a I-07. Skutečný .env a Git index beze změn.
+- `composer test` prošel (122 testů, 429 kontrol). `vendor/bin/phpunit tests/Http --fail-on-all-issues` v sandboxu 4 selhání kvůli blokovanému portu, mimo sandbox prošlo (4 testy, 71 kontrol).
+- `vendor/bin/yaml-lint config` prošel (4 soubory). Prošly `php -l src/Configuration/ConfigurationLoader.php`, `php -l tests/Unit/Configuration/ConfigurationLoaderTest.php`, `php -l tests/Http/HttpServerTest.php`, `git diff --check` a `git diff --cached --check`.
+- Lokální načtení konfigurace bez připojení k DB vrátilo OK. Příkaz `php -r 'require "vendor/autoload.php"; try { (new Library\Configuration\ConfigurationLoader(getcwd()))->load(); echo "OK\n"; } catch (Throwable) { exit(1); }'`.
+- Další krok 3.3 Dockerfile pro Apache/PHP. Compose a mapování MARIADB_DATABASE až v 3.4. Docker, DB a migrace v tomto kroku neověřeny.
+
+## Doplnění 3.1 – dokumentace testů, 16. 12. 2026
+
+- AGENTS.md vyžaduje anglický PHPDoc pro nové testovací třídy a metody. Doplněny komentáře v DatabaseOptionsTest a PdoFactoryTest. Index zachován.
+- `php -l tests/Integration/PdoFactoryTest.php`, `php -l tests/Unit/Configuration/DatabaseOptionsTest.php`, `composer test` (121 testů, 421 kontrol), `git diff --check` a `git diff --cached --check` prošly. Integrační test po změně komentářů znovu nespuštěn. Dále 3.2, I-07 a DB_NAME.
+
+## Krok 3.1 – PDO, 16. 12. 2026
+
+- DatabaseOptions sestavuje DSN, PHP-DI vytváří PDO na vyžádání přes PdoFactory. Unit testy a samostatný integrační test, postup v README.
+- `composer test` prošel (121 testů, 421 kontrol). `find src tests public -name '*.php' -exec php -l {} \;` prošlo 38 souborů. `git diff --check` bez chyb.
+- Mimo sandbox dočasný Docker s tmpfs podle README (při běhu smyčka {1..30} bez explicitního ukončení při timeoutu). Lokální mariadb:latest, klient 11.0.2 aarch64. Po třech neúspěšných kontrolách během startu DB připravena. `LIBRARY_TEST_DB_PORT=$(docker port "$id" 3306/tcp | cut -d: -f2) vendor/bin/phpunit tests/Integration --fail-on-skipped` prošel (1 test, 4 kontroly). Kontejner zastaven přes trap.
+- Dále I-07, zejména zdroj DB_NAME pro Compose. Verze image pro nasazení zůstává otevřená. Apache, Compose, persistence, Phinx, HTTP a čistá instalace v tomto kroku neověřeny.
 
 ## Krok 2.8 – vlna 2 dokončena v pracovním stromu, 16. 12. 2026
 

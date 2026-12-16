@@ -32,6 +32,14 @@ final class DatabaseOptionsTest extends TestCase
         }
     }
 
+    /** A non-default port catches hardcoded endpoints. Credentials must stay outside the DSN. */
+    public function testDsnUsesConfiguredEndpointWithoutCredentials(): void
+    {
+        $options = new DatabaseOptions(...array_replace(self::SETTINGS, ['port' => 3307]));
+
+        self::assertSame('mysql:host=mariadb;port=3307;dbname=library_test;charset=utf8mb4', $options->dsn());
+    }
+
     /** Preserve password whitespace for PDO while keeping it out of JSON and debug output. */
     public function testPasswordIsPreservedAndExcludedFromDiagnostics(): void
     {
@@ -60,6 +68,10 @@ final class DatabaseOptionsTest extends TestCase
     {
         yield 'unsupported driver' => ['driver', 'sqlite'];
         yield 'blank host' => ['host', ' '];
+        yield 'host delimiter' => ['host', 'server;port=3307'];
+        yield 'host null byte' => ['host', "server\0"];
+        yield 'name delimiter' => ['name', 'library;charset=latin1'];
+        yield 'name null byte' => ['name', "library\0"];
         yield 'zero port' => ['port', 0];
         yield 'port overflow' => ['port', 65536];
         yield 'missing database' => ['name', ''];

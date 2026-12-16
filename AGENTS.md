@@ -46,6 +46,7 @@ Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs
 
 - Build vs runtime: žádné secrets v Dockerfile ARG/ENV, COPY .env nebo image layers. `.env` mimo Git a build context, `.env.example` dokumentovaná šablona. Dočasné CI testovací hodnoty oddělené od produkce.
 - Apache/PHP + MariaDB persistentní volume; DB healthcheck, Phinx migrace a init admina před Apache. Neopakovat bootstrap DB při každém requestu. Neodstraňovat volumes bez explicitního souhlasu. Podpora ARM64/AMD64, společný origin, Compose v backendu; konkrétní build contexts ověřit.
+- Ke každé nové testovací třídě a testovací metodě v PHP přidej stručný anglický PHPDoc. Vysvětli účel testu a důvod důležitých okrajových případů.
 - PHPUnit unit + integrační MariaDB. Testuj happy path i chybové stavy, race/rollback/duplicitní zápisy, autentizaci, expiraci/revokaci, opakovaný import a idempotentní start. Frontend testy a k6 dle kapacity; zátěž pouze na vlastní izolované prostředí.
 - CI podle kapacity: reproducible install z lockfiles, build, testy, composer audit, npm audit pokud relevantní. Žádný CD. Bez používání produkčních secrets v PR. Neprohlašuj úspěšný build/test bez spuštění.
 

@@ -12,7 +12,9 @@ use Library\Configuration\Options\DatabaseOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Configuration\Options\SwaggerOptions;
 use Library\Configuration\Options\TokenOptions;
+use Library\Database\PdoFactory;
 use Library\Logging\LoggerFactory;
+use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -34,6 +36,7 @@ final class ContainerFactory
             TokenOptions::class => $configuration->tokens,
             SwaggerOptions::class => $configuration->swagger,
             LoggingOptions::class => $configuration->logging,
+            PDO::class => factory([PdoFactory::class, 'create']),
             LoggerInterface::class => factory([LoggerFactory::class, 'create']),
         ]);
 

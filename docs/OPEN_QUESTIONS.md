@@ -19,7 +19,7 @@ Revize 3 | 15. 12. 2026
 | I-04 | Rating uzavřen; ověřit DECIMAL/PDO mapping a CHECK | DB |
 | I-05 | MariaDB image, collation pro duplicity a search, UUID mapping Phinx, složený index | Migrace |
 | I-06 | PHP a Composer platforma, Argon2id/pdo_mysql, ramsey/uuid, skutečné verze | Instalace |
-| I-07 | Skutečná jména/URL repo, build contexts, ports, HTTPS, SPA rewrite. Rozhodnout, odkud aplikace a inicializace MariaDB převezmou společný název databáze (`DB_NAME`). | Compose |
+| I-07 | Skutečná jména/URL repo, build contexts, ports, HTTPS, SPA rewrite. | Compose |
 | I-08 | Smart Search algoritmus (tokenizace, LIKE), maximální pageSize 100, debounce, vizuální detaily a hranice layoutu | Katalog |
 | I-09 | CI threshold, FE/BE checkout, metadata | P2 |
 | I-10 | Export a Storybook pouze při kapacitě; idempotency key navrženo odložit | P2 |

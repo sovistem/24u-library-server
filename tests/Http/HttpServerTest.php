@@ -52,7 +52,12 @@ final class HttpServerTest extends TestCase
             [2 => ['pipe', 'w']],
             $pipes,
             $this->root,
-            ['APP_ENV' => $environment, 'DB_USERNAME' => 'test_user', 'DB_PASSWORD' => 'synthetic']
+            [
+                'APP_ENV' => $environment,
+                'DB_NAME' => 'library_test',
+                'DB_USERNAME' => 'test_user',
+                'DB_PASSWORD' => 'synthetic',
+            ]
         );
         self::assertIsResource($this->server);
         $this->stderr = $pipes[2];

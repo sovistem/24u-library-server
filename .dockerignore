@@ -1,0 +1,19 @@
+# Only send the files required by the backend build.
+**
+!composer.json
+!composer.lock
+!config/
+!config/appsettings*.yaml
+!docker/
+!docker/apache.conf
+!public/
+!public/index.php
+!resources/
+!resources/swagger/
+!resources/swagger/index.html
+!src/
+!src/**/*.php
+!phinx.php
+!database/
+!database/migrations/
+!database/migrations/*.php

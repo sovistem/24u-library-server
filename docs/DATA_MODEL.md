@@ -1,6 +1,6 @@
 # Library – datový model
 
-Revize 3 | 15. 12. 2026 | Logický model schválen. Nejde o již aplikované migrace. Zdroj rozhodnutí: DECISIONS.md, business pravidla: REQUIREMENTS.md.
+Revize 3 | 15. 12. 2026 | Logický model schválen. Implementace v [migracích](../database/migrations) je ověřena na izolovaných instancích MariaDB, stav konkrétní instalace ukáže Phinx. Zdroj rozhodnutí: DECISIONS.md, business pravidla: REQUIREMENTS.md.
 
 ## 1. Konvence
 
@@ -160,6 +160,10 @@ Před uložením normalizovat trim a nadbytečné mezery, chybějící given nam
 
 ## 6. Migrace a integrační ověření
 
-Návrh pořadí: users → user_credentials → auth_sessions → refresh_tokens → books. Rating zahrnout do první migrace books, pokud dosud nebyla aplikována; jinak samostatná migrace. Inicializace admina po migracích mimo request v jedné transakci; heslo z runtime secretu, opakovaný start nepřepisuje credentials.
+Pořadí migrací ve 3.5: users → user_credentials → auth_sessions → refresh_tokens → books. Rating zahrnout do první migrace books, pokud dosud nebyla aplikována; jinak samostatná migrace. Inicializace admina po migracích mimo request v jedné transakci; heslo z runtime secretu, opakovaný start nepřepisuje credentials.
 
-Testovat: clean schema, UUID round-trip přes PDO, binary hash lookup, Unicode duplicity a prázdné given names, FK cascade, rollback, expirované/revokované relace, jednorázovost refreshu a revokaci při reuse, zachování session expiry. Názvy fyzických migrací a konkrétní verze knihoven určí implementace.
+Ve 3.5 prošlo vytvoření schématu, rollback a opakované vytvoření na MariaDB 11.0.2 i 11.8.10. Použit nativní UUID a utf8mb4_uca1400_as_ci. Compose 11.8.10 zachoval testovací knihu při opakovaném startu. Phinx navíc spravuje vlastní tabulku phinxlog.
+
+Krok 3.6 ověřil na MariaDB 11.0.2 a 11.8.10 přes PDO návrat UUID v7, binární klíče s nulovými bajty, FK cascade a transakční rollback. Index uq_books_identity rozlišuje Čapek a Capek, sjednocuje rozdíly ve velikosti písmen a zachovává poslední znak ve všech třech polích délky 255. Při souběhu skončí druhý zápis chybou 1062. Pro hledání se osvědčilo explicitní `COLLATE utf8mb4_uca1400_ai_ci` u LIKE. PDO vrací DECIMAL(2,1) jako řetězec, NULL jako null.
+
+Dále testovat v aplikační vrstvě normalizaci vstupu, rating před převodem na DECIMAL, horní mez roku, mapování duplicity na 409, expirované/revokované relace, jednorázovost refreshu a revokaci při reuse, zachování session expiry.

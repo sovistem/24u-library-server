@@ -88,7 +88,7 @@ final class ConfigurationLoader
         );
     }
 
-    /** Credentials come exclusively from the runtime environment or local dotenv file. */
+    /** The database name and credentials come exclusively from the runtime environment or local dotenv file. */
     private function createDatabaseOptions(
         #[SensitiveParameter] array $settings,
         #[SensitiveParameter] array $local
@@ -108,7 +108,7 @@ final class ConfigurationLoader
             driver: $this->required($settings, 'database.driver', 'string'),
             host: $host ?? $this->required($settings, 'database.host', 'string'),
             port: $port === null ? $this->required($settings, 'database.port', 'int') : (int) $port,
-            name: $name ?? $this->required($settings, 'database.name', 'string'),
+            name: $name ?? throw new ConfigurationException('DB_NAME is required.'),
             username: $username ?? throw new ConfigurationException('DB_USERNAME is required.'),
             password: $password ?? throw new ConfigurationException('DB_PASSWORD is required.'),
             charset: $this->required($settings, 'database.charset', 'string')

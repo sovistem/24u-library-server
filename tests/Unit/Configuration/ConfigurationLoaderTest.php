@@ -192,7 +192,7 @@ final class ConfigurationLoaderTest extends TestCase
         }
     }
 
-    /** The checked-in template must inherit each environment's database settings. */
+    /** The template supplies the database name while YAML controls the host and port. */
     #[DataProvider('projectEnvironments')]
     public function testTemplateInheritsYamlDefaults(Environment $environment): void
     {
@@ -208,6 +208,8 @@ final class ConfigurationLoaderTest extends TestCase
         $configuration = $loader->load();
 
         self::assertSame($environment, $configuration->environment);
+        self::assertArrayNotHasKey('name', $defaults);
+        self::assertSame('library', $configuration->database->name);
         self::assertSame($defaults['host'], $configuration->database->host);
         self::assertSame($defaults['port'], $configuration->database->port);
         self::assertSame($environment === Environment::Development, $configuration->app->debug);
@@ -241,6 +243,7 @@ final class ConfigurationLoaderTest extends TestCase
         file_put_contents($this->root . '/config/appsettings.testing.yaml', 'logging: {output: file}');
         $loader = new ConfigurationLoader($this->root, [
             'APP_ENV' => 'testing',
+            'DB_NAME' => 'library_test',
             'DB_USERNAME' => 'test_user',
             'DB_PASSWORD' => 'synthetic',
         ]);
@@ -259,7 +262,7 @@ final class ConfigurationLoaderTest extends TestCase
     public function testProcessVariablesOverrideDotenv(): void
     {
         $this->copyProjectSettings();
-        file_put_contents($this->root . '/.env', "APP_ENV=development\nDB_PORT=3307");
+        file_put_contents($this->root . '/.env', "APP_ENV=development\nDB_PORT=3307\nDB_NAME=local_library");
         putenv('APP_ENV=testing');
         putenv('DB_PORT=3310');
         putenv('DB_HOST=test-db');
@@ -280,6 +283,7 @@ final class ConfigurationLoaderTest extends TestCase
     {
         $this->copyProjectSettings();
         $loader = new ConfigurationLoader($this->root, [
+            'DB_NAME' => 'library_test',
             'DB_USERNAME' => 'test_user',
             'DB_PASSWORD' => 'synthetic',
         ]);
@@ -291,7 +295,7 @@ final class ConfigurationLoaderTest extends TestCase
         self::assertSame('Library', $configuration->app->name);
         self::assertSame('mariadb', $configuration->database->host);
         self::assertSame(3306, $configuration->database->port);
-        self::assertSame('library', $configuration->database->name);
+        self::assertSame('library_test', $configuration->database->name);
         self::assertSame(32, $configuration->tokens->tokenLengthBytes);
         self::assertSame(900, $configuration->tokens->accessTokenTtlSeconds);
         self::assertSame(28800, $configuration->tokens->sessionTtlSeconds);
@@ -337,7 +341,12 @@ final class ConfigurationLoaderTest extends TestCase
     public function testInvalidOverridesAreRejected(string $key, string $value, string $expected): void
     {
         $this->copyProjectSettings();
-        file_put_contents($this->root . '/.env', "DB_USERNAME=test_user\nDB_PASSWORD=synthetic\nDB_PORT=3307");
+        file_put_contents($this->root . '/.env', <<<'ENV'
+            DB_NAME=library_test
+            DB_USERNAME=test_user
+            DB_PASSWORD=synthetic
+            DB_PORT=3307
+            ENV);
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage($expected);
@@ -364,6 +373,7 @@ final class ConfigurationLoaderTest extends TestCase
         file_put_contents($this->root . '/config/appsettings.testing.yaml', 'database: {password: synthetic}');
         $loader = new ConfigurationLoader($this->root, [
             'APP_ENV' => 'testing',
+            'DB_NAME' => 'library_test',
             'DB_USERNAME' => 'test_user',
             'DB_ROOT_PASSWORD' => 'synthetic',
             'INITIAL_ADMIN_PASSWORD' => 'synthetic',
@@ -374,6 +384,22 @@ final class ConfigurationLoaderTest extends TestCase
         $loader->load();
     }
 
+    /** A stale YAML name must never hide a missing DB_NAME during deployment. */
+    public function testDatabaseNameCannotFallBackToYaml(): void
+    {
+        $this->copyProjectSettings();
+        file_put_contents($this->root . '/config/appsettings.testing.yaml', 'database: {name: legacy}');
+        $loader = new ConfigurationLoader($this->root, [
+            'APP_ENV' => 'testing',
+            'DB_USERNAME' => 'test_user',
+            'DB_PASSWORD' => 'synthetic',
+        ]);
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('DB_NAME is required.');
+        $loader->load();
+    }
+
     /** An absent database username must be reported before a connection is attempted. */
     public function testMissingDatabaseUsernameIsRejected(): void
     {
@@ -381,7 +407,7 @@ final class ConfigurationLoaderTest extends TestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('DB_USERNAME');
-        (new ConfigurationLoader($this->root, []))->load();
+        (new ConfigurationLoader($this->root, ['DB_NAME' => 'library_test']))->load();
     }
 
     /** Invalid YAML settings must produce a safe configuration error with the field path. */
@@ -391,6 +417,7 @@ final class ConfigurationLoaderTest extends TestCase
         $this->copyProjectSettings();
         file_put_contents($this->root . '/config/appsettings.production.yaml', $yaml);
         $loader = new ConfigurationLoader($this->root, [
+            'DB_NAME' => 'library_test',
             'DB_USERNAME' => 'test_user',
             'DB_PASSWORD' => 'synthetic',
         ]);

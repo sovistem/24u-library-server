@@ -19,12 +19,13 @@ final class TestConfiguration
     public static function create(
         bool $swaggerEnabled = false,
         ?LoggingOptions $logging = null,
-        ?CorsOptions $cors = null
+        ?CorsOptions $cors = null,
+        ?DatabaseOptions $database = null
     ): Configuration {
         return new Configuration(
             Environment::Testing,
             new AppOptions('Library', false, 'UTC', '0.1.0'),
-            new DatabaseOptions('mysql', 'localhost', 3306, 'library_test', 'test_user', 'synthetic', 'utf8mb4'),
+            $database ?? new DatabaseOptions('mysql', 'localhost', 3306, 'library_test', 'test_user', 'synthetic', 'utf8mb4'),
             new TokenOptions(32, 900, 28800),
             new SwaggerOptions($swaggerEnabled),
             $logging ?? new LoggingOptions('library', 'warning', 'stderr', 'json', dirname(__DIR__, 2)),
