@@ -80,8 +80,10 @@ cors:
   allowedHeaders:
     - Content-Type
     - Authorization
+    - X-CSRF-Protection
 
-  exposedHeaders: [ ]
+  exposedHeaders:
+    - X-Request-ID
 
   # Allow credentialed requests (e.g. refresh token cookie).
   allowCredentials: true

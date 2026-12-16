@@ -2,12 +2,114 @@
 
 16. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
 
+## Krok 2.8 – vlna 2 dokončena v pracovním stromu, 16. 12. 2026
+
+- Nový tests/Http/HttpServerTest.php spouští pro každý test lokální PHP server na automaticky přiděleném portu. Kopie public/index.php, odkazy na config a vendor, syntetické údaje bez projektového .env a DB. Development preflight, health, 405, ID, OpenAPI a UI soubory, production health a 404 bez CORS, neplatné prostředí 500. README doplňuje router a samostatný příkaz. Aplikační kód beze změny.
+- PHP 8.6.0. `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` oba 116 testů a 412 kontrol. `vendor/bin/phpunit tests/Http --fail-on-all-issues` 4 testy a 71 kontrol. Sandbox blokoval otevření portu, ověřeno mimo sandbox. Výchozí suite zůstává bez síťového serveru.
+- `find src tests public -name '*.php' -exec php -l {} \;` prošlo 36 souborů. `vendor/bin/yaml-lint config` 4 platné soubory. `composer check-platform-reqs --lock` prošel. `composer validate` platný soubor s upozorněním na neuvedenou licenci. `composer audit --locked` po blokaci DNS v sandboxu mimo sandbox bez hlášených zranitelností. `git diff --check` a `git diff --cached --check` bez chyb.
+- Nevytvořen commit, index nezměněn. Pozor na kombinaci staged, unstaged a nesledovaných souborů vlny 2 včetně tests/Http/. Samotný index není celý funkční stav. Při předání vždy uvádět nové, upravené a odstraněné soubory daného kroku.
+- Dále vlna 3 – Docker Compose, Apache/PHP a MariaDB, před propojením konfigurace dořešit I-07 včetně DB_NAME. Čistá instalace, Docker, migrace, DB a frontend neověřeny. Prohlížeč v tomto kroku znovu netestován. Harmonogram v ROADMAP je původní plán, katalog ani auth dosud nejsou hotové.
+
+## Krok 2.7 – 16. 12. 2026
+
+- CorsOptions, validace YAML, PHP-DI, CorsMiddleware a README. Pořadí request logging → CORS → error middleware → routing. Development povoluje http://localhost:5173, credentials, čtení X-Request-ID i u chyb a odeslání navržené X-CSRF-Protection. Kontrola CSRF až s auth. Preflight končí 204, při odmítnutí bez povolujících hlaviček. Production/testing vypnuto.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` oba 116 testů a 412 kontrol. `vendor/bin/phpunit --filter CorsMiddlewareTest --fail-on-all-issues` 6 testů a 51 kontrol. `find src tests public -name '*.php' -exec php -l {} \;` prošlo 35 souborů. `vendor/bin/yaml-lint config` 4 platné soubory. `git diff --check` a `git diff --cached --check` bez chyb.
+- `php -S 127.0.0.1:18745 -t public public/index.php` s izolovanými syntetickými údaji a APP_ENV development a production, Python http.client. GET /api/health 200 a GET /missing 404 v obou, CORS pouze ve vývoji. OPTIONS /api/health ve vývoji 204 s povolením pro port 5173, 204 bez povolení pro 5174. V produkci oba 405 bez CORS. Servery ukončeny. 500 v paměti Slimu. Prohlížeč, Docker a DB neověřeny.
+- Dále 2.8 HTTP testy a dokumentace. Zachovat rozpracovaný strom včetně nesledovaných souborů, index nezměněn.
+
+## Krok 2.6 – 16. 12. 2026
+
+- HttpErrorHandler vrací Problem Details pro výjimky ve Slimu s requestId a zachovává Allow pro 405. Opraven rozpor s API_DESIGN – původní test i Slim odhalovaly při debug detaily výjimky. Chybný OPTIONS už nemění status na 200. Bootstrap 500 má code, stále bez ID. README a docs/API_DESIGN.md popisují pracovní kódy (I-02 otevřené). Doménové chyby a validační pole přidávat s konkrétními endpointy. Idempotency Key odložen.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` oba 103 testů, 344 kontrol. `vendor/bin/phpunit --filter ApplicationFactoryTest --fail-on-all-issues` 5 testů, 37 kontrol. Po opravě statické closure v testu bez varování. 500 z controlleru ověřena v paměti.
+- `find src tests public -name '*.php' -exec php -l {} \;` prošlo 32 souborů. `vendor/bin/yaml-lint config` 4 platné soubory. `git diff --check` a `git diff --cached --check` bez chyb.
+- `php -S 127.0.0.1:18745 -t public public/index.php` s APP_ENV=production a izolovanými syntetickými údaji. Přes Python http.client s Accept text/html ověřeno GET /api/health 200 JSON, GET /missing 404, POST a OPTIONS /api/health 405 s Allow GET, chyby application/problem+json, shoda ID v logu a hlavičce i těle chyby. Server ukončen. `APP_ENV=invalid php public/index.php` očekávaný exit 1 a obecné JSON tělo 500.
+- Další krok 2.7 CORS, poté 2.8 HTTP testy a dokumentace. Docker, DB a čistá instalace neověřeny. Index zachován, stále pozor na nesledované soubory včetně src/Logging/.
+
+## Krok 2.5 – 16. 12. 2026
+
+- RequestLoggingMiddleware obaluje Slim ErrorMiddleware. UUID v7 je v atributu requestId a hlavičce X-Request-ID. Potvrzeno majitelem – server vždy ignoruje příchozí ID včetně platného UUID v7. Doplněn test hlavičky i logu. LoggingOptions a loader načítají tři přepínače logging.request popsané v README. Info souhrn měří durationMs přes hrtime, výjimky mají samostatný notice/error záznam.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` oba 102 testů, 319 kontrol, vše prošlo. Pokryta shoda ID pro 200/404/500 a vynechání syntetických citlivých dat.
+- `find src tests public -name '*.php' -exec php -l {} \;` bez chyb, `vendor/bin/yaml-lint config` 4 platné soubory. `git diff --check` a `git diff --cached --check` bez chyb.
+- Po ukončení serveru v sandboxu ověřeno mimo sandbox přes `php -S 127.0.0.1:18745 -t public public/index.php` s APP_ENV=production a syntetickou konfigurací DB. Python http.client GET /api/health 200 a /missing 404, obě ID odpovídala JSON logům. 500 pouze v paměti. Bootstrap před Slimem bez ID. Docker, DB a čistá instalace neověřeny.
+- Dále 2.6 Problem Details, použít atribut requestId. Zachovat rozpracovaný strom včetně nesledovaných souborů, index nezměněn.
+
+## Historické předání po kroku 2.4
+
+- **Pokračovat ve stejné pracovní složce.** `git status --short --branch` ukazuje na větvi master kombinaci změn v indexu, mimo index a mimo evidenci Gitu. `git log -1 --oneline` končí na `9758b02` (vlna 1). Samotný klon ani index neobsahují celou vlnu 2. Zachovat zejména nové soubory v `resources/swagger/`, `src/Logging/`, `src/OpenApi/`, obě nové Options, SwaggerController a testy. Bez pokynu neměnit index ani necommitovat.
+- Začít v `AGENTS.md`, projít předepsané dokumenty a zkontrolovat pracovní strom včetně `git ls-files --others --exclude-standard`. Starší záznamy níže popisují stav v době jednotlivých kroků. Kód, PHPDoc a README anglicky, vysvětlení stručně česky s analogií k C#.
+- **Příští krok na pokyn uživatele je 2.5 – Request ID a měření doby požadavku.** Volby `logging.request.enabled`, `includeDuration` a `includeRequestId` už jsou v `config/appsettings.yaml`, zatím se nenačítají. Navázat na ConfigurationLoader, LoggingOptions, `src/Bootstrap/ApplicationFactory.php` a `src/Logging/HttpErrorHandler.php`. Ověřit shodu X-Request-ID s logem pro 200, 404 i 500, pořadí middleware ve Slimu a vynechání citlivých údajů. Pravidlo pro ID dodané klientem zatím není rozhodnuté.
+- Dále 2.6 Problem Details, 2.7 CORS, 2.8 HTTP testy a dokumentace. Ve vlně 3 dořešit DB_NAME s Dockerem a MariaDB. Kvůli termínu držet infrastrukturu v dohodnutém rozsahu a upřednostnit funkční katalog před volitelnými rozšířeními.
+
+### Kontrola při předání
+
+- Změněn pouze tento dokument. Na PHP 8.6.0 prošly `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues`, každý běh 98 testů a 277 kontrol.
+- `find src tests public -name '*.php' -exec php -l {} \;` prošel pro 31 souborů, `vendor/bin/yaml-lint config` pro 4 soubory. `composer check-platform-reqs --lock` prošel. `composer validate` upozorňuje na chybějící licenci.
+- `git diff --check` a `git diff --cached --check` bez chyb. `git check-ignore .env var/log/library.log` potvrdil ignorování obou cest. Čistá instalace, samostatný HTTP server a Docker nebyly při předání ověřeny.
+
 ## Aktuální stav
 
 - V pracovním stromu jsou dokumenty revize 3 v `docs/`, ukázková data a schéma v `examples/`.
-- Slim obsluhuje `GET /api/health`. Uživatel ověřil lokální HTTP, předchozí CLI simulace vrátila 200 a `{"status":"ok"}`.
+- Slim obsluhuje `GET /api/health` přes HealthController. Ověřeno přes HTTP po přesunu.
 - Composer závislosti včetně PHP-DI, Symfony YAML, phpdotenv, Monologu, Phinx, Respect/Validation, swagger-php, PHPUnit a ramsey/uuid jsou lokálně instalované.
-- Bootstrap zatím konfiguraci ani DI nepoužívá a Slim zobrazuje detaily chyb. Docker, migrace, katalog, autentizace a import zatím chybí.
+- HTTP bootstrap načítá konfiguraci a PHP-DI. I health vyžaduje DB_USERNAME a DB_PASSWORD, spojení s DB neotevírá. Docker, migrace, katalog, autentizace a import zatím chybí.
+
+## Vlna 2, krok 2.4 – Monolog a LoggingOptions
+
+- LoggingOptions a LoggerFactory registrují přes PHP-DI sdílený PSR-3 logger. UTC, text nebo JSON na stderr, volitelně denní rotace v ignorovaném var/log/. HttpErrorHandler zachovává odpovědi Slimu a loguje pevnou zprávu, HTTP status a třídu výjimky. 4xx notice, 5xx error. Testing má práh warning. Chyby před sestavením aplikace stále řeší public/index.php.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` prošly, pokaždé 98 testů a 277 kontrol. Pokrývají také neplatné volby, rotaci, výstup a vynechání citlivých údajů. `vendor/bin/phpunit --filter LoggerFactoryTest --fail-on-all-issues` prošel, 4 testy a 23 kontrol.
+- `composer dump-autoload --optimize --strict-psr` prošel (4007 tříd). `find src tests public -name '*.php' -exec php -l {} \;` prošel pro 31 souborů, `vendor/bin/yaml-lint config` pro 4 soubory. `git check-ignore var/log/library-2026-12-16.log` potvrdil ignorování. `git diff --check` prošel.
+- Kontrola Slimu v paměti s izolovanými údaji a projektovými YAML vrátila 200 a 404 ve všech prostředích. Pro 404 ověřen text v development, žádný záznam v testing a JSON v production.
+
+```sh
+php -r '
+require "vendor/autoload.php";
+$root = sys_get_temp_dir() . "/library-" . bin2hex(random_bytes(8));
+mkdir($root, 0700);
+symlink(getcwd() . "/config", "$root/config");
+try {
+    foreach (["development", "testing", "production"] as $env) {
+        $loader = new Library\Configuration\ConfigurationLoader($root, [
+            "APP_ENV" => $env, "DB_USERNAME" => "test_user", "DB_PASSWORD" => "synthetic"
+        ]);
+        $app = Library\Bootstrap\ApplicationFactory::fromConfiguration($loader->load());
+        $requests = new Slim\Psr7\Factory\ServerRequestFactory();
+        foreach (["health" => 200, "missing" => 404] as $route => $expected) {
+            $response = $app->handle($requests->createServerRequest("GET", "/api/$route"));
+            if ($response->getStatusCode() !== $expected) { exit(1); }
+        }
+        echo "$env OK\n";
+    }
+} finally {
+    unlink("$root/config");
+    rmdir($root);
+}'
+```
+
+Samostatný HTTP server a Docker nebyly v tomto kroku ověřeny. Další krok 2.5 připojí logging.request, Request ID a měření doby požadavku.
+
+## Vlna 2, krok 2.3 – OpenAPI a Swagger UI
+
+- `composer require swagger-api/swagger-ui --no-interaction` přidal v5.36.0, žádné další aktualizace. Pro přístup na Packagist bylo potřeba povolit síť. `composer audit --locked` bez známých zranitelností, `composer validate` prošel s upozorněním na neuvedenou licenci.
+- SwaggerOptions řídí čtyři routy. Výchozí development zapíná /api/swagger, /api/openapi.json a dvě lokální cesty CSS/JS. Testing a production je vypínají. OpenApiDocumentGenerator sestaví OpenAPI 3.1.0 na vyžádání z AppOptions a atributů OpenApi\Spec. HealthController popisuje getHealth.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` prošly, pokaždé 84 testů a 231 kontrol. `composer test -- --filter OpenApiDocumentGeneratorTest` 2 testy a 4 kontroly, `composer test -- --filter SwaggerControllerTest` 6 testů a 27 kontrol. V logu jsou očekávané 404.
+- `composer dump-autoload --optimize --strict-psr` prošel (4003 tříd), `find src tests public -name '*.php' -exec php -l {} \;` prošel pro 27 souborů. `git diff --check` prošel.
+- Po povolení lokálního portu spuštěn `php -S 127.0.0.1:18083 -t <temp>/public` s kopií index.php, odkazy na config a vendor a syntetickými údaji v development. Chrome DevTools ověřil UI, CSS, JS, JSON a Try it out → Execute na GET /api/health. Všech pět HTTP požadavků lokálních, stav 200, health vrátil {"status":"ok"}. Server ukončen. Po odstranění zastaralého setMode zůstal výstup generátoru identický.
+- Další krok 2.4 je Monolog a LoggingOptions. Docker a reálná DB zatím neověřeny.
+
+## Vlna 2, krok 2.2 – HTTP bootstrap
+
+- ApplicationFactory::create() načítá konfiguraci, fromConfiguration() propojí ContainerFactory, Slim, Routes a middleware. Testy používají stejnou registraci rout. Debug řídí detaily chyb Slimu. public/index.php zachytí chybu sestavení před vznikem middleware, vrátí obecnou 500 a loguje třídu výjimky.
+- `composer test` a `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` prošly, pokaždé 74 testů a 192 kontrol. Tři očekávané 404 se vypisují do logu. `composer dump-autoload --optimize --strict-psr` prošel (3998 tříd). `find src tests public -name '*.php' -exec php -l {} \;` prošel pro 22 souborů. `git diff --check` prošel.
+- Po povolení lokálního portu spustil Python v izolovaném projektu `php -S 127.0.0.1:18082 -t <temp>/public` s kopií index.php, odkazy na config a vendor a syntetickými údaji. Přes http.client při APP_ENV=production ověřeno GET /api/health 200 JSON, GET /api/missing 404 JSON bez výjimky, po vložení neplatného dočasného .env GET /api/health 500 application/problem+json bez detailů. Server ukončen. Skutečný .env ani DB neověřovány.
+- Další krok 2.3 je OpenAPI a Swagger UI. Centrální Problem Details pro běžné HTTP chyby patří do 2.6. Společný zápis JSON zvážit s dalšími endpointy.
+
+## Vlna 2, krok 2.1 – PHP-DI a HealthController
+
+- ContainerFactory přijímá validovanou Configuration a registruje její instanci, Environment a všechny tři Options. V public/index.php zůstala registrace routy, odpověď vytváří HealthController. Composer autoload-dev mapuje Library\Tests na tests/.
+- Testy ověřují identitu instancí, constructor injection, izolaci kontejnerů a odpověď Slimu s DI v testovací aplikaci. Běžící HTTP aplikace zatím vytváří Slim bez DI.
+- `composer dump-autoload --optimize --strict-psr` prošel (3995 tříd). `composer validate` prošel s upozorněním na neuvedenou licenci. `composer test` i `vendor/bin/phpunit --order-by=random --random-seed=1612 --fail-on-all-issues` prošly (70 testů, 180 kontrol). `find src tests public -name '*.php' -exec php -l {} \;` prošel pro 19 souborů. `git diff --check` prošel.
+- Sandbox zablokoval otevření portu. Po povolení proběhl lokální test přes `php -S 127.0.0.1:18081 -t public` a `curl --noproxy '*' -fsSi http://127.0.0.1:18081/api/health`. HTTP 200, application/json, `{"status":"ok"}`. Dočasný server ukončen.
+- Další krok 2.2 je bootstrap a propojení Slimu s DI. Poté 2.3 OpenAPI a Swagger UI, 2.4 Monolog, 2.5 request ID a časování, 2.6 Problem Details, 2.7 CORS, 2.8 HTTP testy a dokumentace.
 
 ## Sjednocení výchozích hodnot DB
 
@@ -149,4 +251,4 @@ php -r 'require "vendor/autoload.php"; new Library\Configuration\Options\AppOpti
 5. Inicializace admina a autentizace. Předem dořešit I-01 v `docs/OPEN_QUESTIONS.md`.
 6. Přidání knihy a import se sdílenou validací, následně integrace UI a test čisté instalace.
 
-Externí otázky jsou uzavřené. Zbývá ověřit audit závislostí, čistou instalaci, HTTP po změně autoloadu, Docker a frontend. Kód a komentáře psát anglicky, používat čitelné názvy a jednoduché postupy. Finální README bude anglicky.
+Externí otázky jsou uzavřené. Zbývá ověřit čistou instalaci, Docker a frontend. Kód, komentáře a README psát anglicky, používat čitelné názvy a jednoduché postupy.

@@ -2,7 +2,7 @@
 Revize 3 | 15. 12. 2026 | REST kontrakty pro implementaci. Rozsah vychází ze schválených směrů; konkrétní názvy DTO/polí a statusy nad rámec DECISIONS.md jsou pracovní návrh, nikoli ověřená implementace. Před slice zkontrolovat OPEN_QUESTIONS.md; OpenAPI držet synchronizované.
 
 ## Konvence
-`/api`, JSON camelCase, UUID v7 jako string, UTC ISO 8601, UTF-8. `Content-Type: application/json` u JSON requestů; žádné explicitní API verzování. Chráněné endpointy: `Authorization: Bearer <accessToken>`, kromě cookie auth operací dle SECURITY.md. API nesmí přesměrovávat 401 na HTML login. `Cache-Control: no-store` u auth odpovědí. `X-Request-ID` pro diagnostiku. Statické cesty print/import/export před dynamickou UUID cestou. OpenAPI + Swagger UI, přístup v produkci konfigurovat.
+`/api`, JSON camelCase, UUID v7 jako string, UTC ISO 8601, UTF-8. `Content-Type: application/json` u JSON requestů; žádné explicitní API verzování. Chráněné endpointy: `Authorization: Bearer <accessToken>`, kromě cookie auth operací dle SECURITY.md. API nesmí přesměrovávat 401 na HTML login. `Cache-Control: no-store` u auth odpovědí. Pro diagnostiku server pro každý požadavek ve Slimu generuje nové UUID v7 a vrací ho v hlavičce `X-Request-ID`. Příchozí hodnotu vždy ignoruje. Statické cesty print/import/export před dynamickou UUID cestou. OpenAPI + Swagger UI, přístup v produkci konfigurovat.
 
 | Method | Path | Access | Success |
 |---|---|---|---|
@@ -21,6 +21,12 @@ Revize 3 | 15. 12. 2026 | REST kontrakty pro implementaci. Rozsah vychází ze s
 | POST | /api/auth/refresh | Cookie + CSRF | 200 token + rotovaná cookie |
 | POST | /api/auth/logout | Cookie + CSRF, případně Bearer | 204 + smazání cookie |
 | GET | /api/auth/me | Admin | 200 User |
+
+## OpenAPI a Swagger UI
+
+Při `swagger.enabled: true` poskytuje `GET /api/openapi.json` dynamický dokument OpenAPI 3.1.0 a `GET /api/swagger` interaktivní dokumentaci. Pouze dvě pevné cesty `/api/swagger/assets/swagger-ui.css` a `/api/swagger/assets/swagger-ui-bundle.js` obsluhují soubory z lokálního Composer balíčku. Při vypnutí všechny čtyři cesty vracejí 404. Výchozí nastavení zapíná dokumentaci pouze v development.
+
+Dokument popisuje implementované API operace. Aktuálně jde o `GET /api/health` s operationId `getHealth`. Odpověď 200 má typ `application/json` a povinné pole `status` s hodnotou `ok`. Test porovnává metody a cesty s routami Slimu bez dokumentačních endpointů. Další kontrakty níže jsou návrhy pro budoucí kroky.
 
 ## Books
 Pracovní DTO (JSON):
@@ -67,6 +73,9 @@ Capabilities (pracovní DTO; pouze neprivátní metadata z configu, enabled podl
 Login `{ "username":"admin", "password":"..." }`; refresh/logout bez tokenů v JSON, cookie dle SECURITY.md. Login/refresh response `{ "accessToken":"<opaque>", "expiresIn":900 }` (expiresIn skutečná zbývající životnost v sekundách; nejvýše 900). `GET /api/auth/me` vrací `{ "id":"<uuid>", "username":"admin", "givenNames":"Library", "familyName":"Administrator" }`. Nevracet credentials, role ani hash. Logout idempotentně revokuje identifikovatelnou aktuální relaci, vymaže cookie se stejnou path; neovlivní jiné relace. Konkrétní řešení konfliktu bearer/cookie a neplatné cookie viz SECURITY.md.
 
 ## Chyby
+
+Krok 2.6 implementuje pro výjimky ve Slimu pracovní kódy `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405 s hlavičkou `Allow`) a `INTERNAL_SERVER_ERROR` (500). Ostatní HTTP výjimky zatím používají `HTTP_<status>`. Pole `requestId` odpovídá hlavičce `X-Request-ID`. Při selhání bootstrapu před Slimem vrací vstupní skript obecnou 500 bez ID. Ani debug režim nezveřejňuje výjimku. Finalizace kódů zůstává součástí I-02.
+
 RFC 9457 `application/problem+json`: `type`, `title`, `status`, volitelně `detail`, `instance`, rozšíření `code`, `errors` (field path -> pole stabilních kódů), `requestId`. Návrh:
 ```json
 {"type":"about:blank","title":"Unprocessable Content","status":422,"code":"VALIDATION_FAILED","errors":{"author.familyName":["REQUIRED"]},"requestId":"<request-id>"}

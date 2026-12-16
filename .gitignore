@@ -2,3 +2,4 @@
 /.idea/
 /.env
 /.phpunit.cache/
+/var/log/

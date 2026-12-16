@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+namespace Library\Tests\Http;
+
+use PHPUnit\Framework\TestCase;
+use Ramsey\Uuid\Uuid;
+
+/** Exercise the actual entry point and HTTP response emitter on a private loopback port. */
+final class HttpServerTest extends TestCase
+{
+    private string $root;
+    private string $url;
+
+    /** @var resource|null */
+    private $server = null;
+
+    /** @var resource|null Keep stderr open until the server exits. */
+    private $stderr = null;
+
+    protected function setUp(): void
+    {
+        $project = dirname(__DIR__, 2);
+        $this->root = sys_get_temp_dir() . '/library-http-' . bin2hex(random_bytes(8));
+        mkdir($this->root . '/public', 0700, true);
+        copy($project . '/public/index.php', $this->root . '/public/index.php');
+        symlink($project . '/config', $this->root . '/config');
+        symlink($project . '/vendor', $this->root . '/vendor');
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_resource($this->server)) {
+            proc_terminate($this->server);
+            proc_close($this->server);
+        }
+        if (is_resource($this->stderr)) {
+            fclose($this->stderr);
+        }
+        unlink($this->root . '/vendor');
+        unlink($this->root . '/config');
+        unlink($this->root . '/public/index.php');
+        rmdir($this->root . '/public');
+        rmdir($this->root);
+    }
+
+    private function start(string $environment): void
+    {
+        // Port zero lets the OS allocate a free port without a check-then-bind race.
+        $this->server = proc_open(
+            [PHP_BINARY, '-S', '127.0.0.1:0', '-t', 'public', 'public/index.php'],
+            [2 => ['pipe', 'w']],
+            $pipes,
+            $this->root,
+            ['APP_ENV' => $environment, 'DB_USERNAME' => 'test_user', 'DB_PASSWORD' => 'synthetic']
+        );
+        self::assertIsResource($this->server);
+        $this->stderr = $pipes[2];
+        stream_set_timeout($this->stderr, 5);
+        $startup = (string) fgets($this->stderr);
+        self::assertSame(1, preg_match('~http://127\.0\.0\.1:\d+~', $startup, $match), $startup);
+        $this->url = $match[0];
+    }
+
+    /** @return array{array<string, string>, string} */
+    private function request(string $method, string $path, int $status, array $headers = []): array
+    {
+        $context = stream_context_create(['http' => [
+            'method' => $method,
+            'header' => $headers,
+            'timeout' => 5,
+            'ignore_errors' => true,
+            'follow_location' => false,
+        ]]);
+        $body = file_get_contents($this->url . $path, false, $context);
+        self::assertIsString($body);
+        $lines = http_get_last_response_headers();
+        self::assertNotNull($lines);
+        self::assertSame((string) $status, explode(' ', array_shift($lines))[1]);
+        $fields = [];
+        foreach ($lines as $line) {
+            [$name, $value] = explode(':', $line, 2);
+            $fields[strtolower($name)] = trim($value);
+        }
+
+        return [$fields, $body];
+    }
+
+    public function testDevelopmentCorsHealthAndProblemDetails(): void
+    {
+        $this->start('development');
+        $origin = 'http://localhost:5173';
+        $headers = ["Origin: $origin", 'X-Request-ID: client'];
+        [$preflight, $empty] = $this->request('OPTIONS', '/api/health', 204, [
+            ...$headers,
+            'Access-Control-Request-Method: GET',
+            'Access-Control-Request-Headers: authorization, content-type, x-csrf-protection',
+        ]);
+        self::assertSame('', $empty);
+        self::assertSame($origin, $preflight['access-control-allow-origin']);
+        self::assertSame('true', $preflight['access-control-allow-credentials']);
+
+        [$health, $body] = $this->request('GET', '/api/health', 200, $headers);
+        self::assertSame(['status' => 'ok'], json_decode($body, true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame('application/json', $health['content-type']);
+        self::assertSame('X-Request-ID', $health['access-control-expose-headers']);
+        self::assertTrue(Uuid::isValid($health['x-request-id']));
+
+        [$error, $body] = $this->request('POST', '/api/health', 405, $headers);
+        self::assertSame('GET', $error['allow']);
+        self::assertSame($origin, $error['access-control-allow-origin']);
+        self::assertSame('application/problem+json', $error['content-type']);
+        self::assertNotSame($health['x-request-id'], $error['x-request-id']);
+        self::assertSame($error['x-request-id'], json_decode($body, true, flags: JSON_THROW_ON_ERROR)['requestId']);
+    }
+
+    public function testDevelopmentServesDocumentationAndAssets(): void
+    {
+        $this->start('development');
+        [, $json] = $this->request('GET', '/api/openapi.json', 200);
+        $document = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('getHealth', $document['paths']['/api/health']['get']['operationId']);
+        foreach ([
+            '/api/swagger' => 'text/html',
+            '/api/swagger/assets/swagger-ui.css' => 'text/css',
+            '/api/swagger/assets/swagger-ui-bundle.js' => 'text/javascript',
+        ] as $path => $type) {
+            [$headers, $body] = $this->request('GET', $path, 200);
+            self::assertStringStartsWith($type, $headers['content-type']);
+            self::assertNotEmpty($body);
+        }
+    }
+
+    public function testProductionDisablesCorsAndDocumentation(): void
+    {
+        $this->start('production');
+        [$health] = $this->request('GET', '/api/health', 200, ['Origin: http://localhost:5173']);
+        self::assertArrayNotHasKey('access-control-allow-origin', $health);
+        self::assertTrue(Uuid::isValid($health['x-request-id']));
+        foreach (['/api/swagger', '/api/openapi.json'] as $path) {
+            [$headers, $body] = $this->request('GET', $path, 404, ['Origin: http://localhost:5173']);
+            self::assertArrayNotHasKey('access-control-allow-origin', $headers);
+            self::assertSame('application/problem+json', $headers['content-type']);
+            self::assertSame($headers['x-request-id'], json_decode($body, true, flags: JSON_THROW_ON_ERROR)['requestId']);
+        }
+    }
+
+    public function testBootstrapFailureReturnsOnlyPublicFields(): void
+    {
+        $this->start('invalid');
+        [$headers, $body] = $this->request('GET', '/api/health', 500);
+        self::assertSame('application/problem+json', $headers['content-type']);
+        self::assertArrayNotHasKey('x-request-id', $headers);
+        self::assertSame([
+            'type' => 'about:blank',
+            'title' => 'Internal Server Error',
+            'status' => 500,
+            'code' => 'INTERNAL_SERVER_ERROR',
+        ], json_decode($body, true, flags: JSON_THROW_ON_ERROR));
+    }
+}

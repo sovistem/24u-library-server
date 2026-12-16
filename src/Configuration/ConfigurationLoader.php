@@ -6,7 +6,10 @@ namespace Library\Configuration;
 use Dotenv\Dotenv;
 use Dotenv\Exception\ExceptionInterface as DotenvException;
 use Library\Configuration\Options\AppOptions;
+use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
+use Library\Configuration\Options\LoggingOptions;
+use Library\Configuration\Options\SwaggerOptions;
 use Library\Configuration\Options\TokenOptions;
 use SensitiveParameter;
 use stdClass;
@@ -49,7 +52,39 @@ final class ConfigurationLoader
                 tokenLengthBytes: $this->required($settings, 'auth.tokens.tokenLengthBytes', 'int'),
                 accessTokenTtlSeconds: $this->required($settings, 'auth.tokens.accessTokenTtlSeconds', 'int'),
                 sessionTtlSeconds: $this->required($settings, 'auth.tokens.sessionTtlSeconds', 'int')
+            ),
+            swagger: new SwaggerOptions(
+                enabled: $this->required($settings, 'swagger.enabled', 'bool')
+            ),
+            logging: $this->createLoggingOptions($settings),
+            cors: new CorsOptions(
+                enabled: $this->required($settings, 'cors.enabled', 'bool'),
+                allowedOrigins: $this->required($settings, 'cors.allowedOrigins', 'array'),
+                allowedMethods: $this->required($settings, 'cors.allowedMethods', 'array'),
+                allowedHeaders: $this->required($settings, 'cors.allowedHeaders', 'array'),
+                exposedHeaders: $this->required($settings, 'cors.exposedHeaders', 'array'),
+                allowCredentials: $this->required($settings, 'cors.allowCredentials', 'bool'),
+                maxAge: $this->required($settings, 'cors.maxAge', 'int')
             )
+        );
+    }
+
+    /** Only require file settings when the rotating file output is selected. */
+    private function createLoggingOptions(#[SensitiveParameter] array $settings): LoggingOptions
+    {
+        $output = $this->required($settings, 'logging.output', 'string');
+
+        return new LoggingOptions(
+            channel: $this->required($settings, 'logging.channel', 'string'),
+            level: $this->required($settings, 'logging.level', 'string'),
+            output: $output,
+            format: $this->required($settings, 'logging.format', 'string'),
+            projectRoot: $this->projectRoot,
+            filePath: $output === 'file' ? $this->required($settings, 'logging.file.path', 'string') : null,
+            maxFiles: $output === 'file' ? $this->required($settings, 'logging.file.maxFiles', 'int') : null,
+            requestEnabled: $this->required($settings, 'logging.request.enabled', 'bool'),
+            includeDuration: $this->required($settings, 'logging.request.includeDuration', 'bool'),
+            includeRequestId: $this->required($settings, 'logging.request.includeRequestId', 'bool')
         );
     }
 
@@ -81,7 +116,7 @@ final class ConfigurationLoader
     }
 
     /** Validate a YAML value before passing it to a typed constructor. */
-    private function required(#[SensitiveParameter] array $settings, string $path, string $type): string|int|bool
+    private function required(#[SensitiveParameter] array $settings, string $path, string $type): string|int|bool|array
     {
         $value = $settings;
         foreach (explode('.', $path) as $key) {

@@ -1,30 +1,20 @@
 <?php
 declare(strict_types=1);
 
-use Psr\Http\Message\ResponseInterface as Response;
-use Psr\Http\Message\ServerRequestInterface as Request;
-use Slim\Factory\AppFactory;
+use Library\Bootstrap\ApplicationFactory;
 
-require __DIR__ . '/../vendor/autoload.php';
+ini_set('display_errors', '0');
 
-$app = AppFactory::create();
+try {
+    require __DIR__ . '/../vendor/autoload.php';
 
-$app->get('/api/health', function (
-    Request $request,
-    Response $response
-): Response {
-    $payload = json_encode([
-        'status' => 'ok'
-    ], JSON_THROW_ON_ERROR);
-
-    $response->getBody()->write($payload);
-
-    return $response
-        ->withHeader('Content-Type', 'application/json');
-});
-
-$app->addRoutingMiddleware();
-
-$app->addErrorMiddleware(true, true, true);
+    $app = ApplicationFactory::create(dirname(__DIR__));
+} catch (Throwable $error) {
+    error_log('Application bootstrap failed: ' . $error::class);
+    http_response_code(500);
+    header('Content-Type: application/problem+json');
+    echo '{"type":"about:blank","title":"Internal Server Error","status":500,"code":"INTERNAL_SERVER_ERROR"}';
+    exit(1);
+}
 
 $app->run();

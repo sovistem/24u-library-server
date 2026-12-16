@@ -7,6 +7,11 @@
             "Library\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Library\\Tests\\": "tests/"
+        }
+    },
     "authors": [
         {
             "name": "Martin Sova",
@@ -24,7 +29,8 @@
         "symfony/yaml": "^8.2",
         "respect/validation": "^3.1",
         "monolog/monolog": "^3.13",
-        "ramsey/uuid": "^4.10"
+        "ramsey/uuid": "^4.10",
+        "swagger-api/swagger-ui": "^5.36"
     },
     "require-dev": {
         "phpunit/phpunit": "^13.5"

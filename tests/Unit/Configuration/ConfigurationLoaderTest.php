@@ -211,6 +211,8 @@ final class ConfigurationLoaderTest extends TestCase
         self::assertSame($defaults['host'], $configuration->database->host);
         self::assertSame($defaults['port'], $configuration->database->port);
         self::assertSame($environment === Environment::Development, $configuration->app->debug);
+        self::assertSame($environment === Environment::Development, $configuration->swagger->enabled);
+        self::assertSame($environment === Environment::Development, $configuration->cors->enabled);
     }
 
     /** Keep the local, test and container defaults visible in test failures. */
@@ -230,6 +232,25 @@ final class ConfigurationLoaderTest extends TestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('database.password');
         (new ConfigurationLoader($this->root, []))->load();
+    }
+
+    /** File paths must resolve from the project root even when the working directory differs. */
+    public function testFileLoggingInheritsRotationSettingsFromBaseYaml(): void
+    {
+        $this->copyProjectSettings();
+        file_put_contents($this->root . '/config/appsettings.testing.yaml', 'logging: {output: file}');
+        $loader = new ConfigurationLoader($this->root, [
+            'APP_ENV' => 'testing',
+            'DB_USERNAME' => 'test_user',
+            'DB_PASSWORD' => 'synthetic',
+        ]);
+
+        $logging = $loader->load()->logging;
+
+        self::assertSame('file', $logging->output);
+        self::assertSame($this->root . '/var/log/library.log', $logging->filePath);
+        self::assertSame(7, $logging->maxFiles);
+        self::assertDirectoryDoesNotExist($this->root . '/var');
     }
 
     /** Exercise getenv() in a child process so putenv() cannot affect other tests. */
@@ -383,6 +404,30 @@ final class ConfigurationLoaderTest extends TestCase
     public static function invalidTypedSettings(): iterable
     {
         yield 'production debug' => ['app: {debug: true}', 'app.debug must be false'];
+        foreach (['enabled', 'includeDuration', 'includeRequestId'] as $key) {
+            yield "invalid request option $key" => [
+                'logging: {request: {' . $key . ': "false"}}',
+                'logging.request.' . $key,
+            ];
+        }
+        yield 'wildcard origin' => ['cors: {allowedOrigins: ["*"]}', 'cors.allowedOrigins'];
+        yield 'origin path' => ['cors: {allowedOrigins: ["https://example.test/a"]}', 'cors.allowedOrigins'];
+        yield 'missing origins' => ['cors: {enabled: true, allowedOrigins: []}', 'cors.allowedOrigins'];
+        yield 'method list' => ['cors: {allowedMethods: GET}', 'cors.allowedMethods'];
+        yield 'wildcard header' => ['cors: {allowedHeaders: ["*"]}', 'cors.allowedHeaders'];
+        yield 'invalid exposed header' => ['cors: {exposedHeaders: ["X ID"]}', 'cors.exposedHeaders'];
+        yield 'invalid age' => ['cors: {maxAge: -1}', 'cors.maxAge'];
+        yield 'invalid log channel' => ['logging: {channel: " "}', 'logging.channel'];
+        yield 'invalid log level' => ['logging: {level: verbose}', 'logging.level'];
+        yield 'invalid log format' => ['logging: {format: xml}', 'logging.format'];
+        yield 'unsupported log destination' => ['logging: {output: stdout}', 'logging.output'];
+        yield 'missing log file settings' => ['logging: {output: file, file: null}', 'logging.file.path'];
+        yield 'public file' => ['logging: {output: file, file: {path: public/out.log}}', 'logging.file.path'];
+        yield 'path traversal' => ['logging: {output: file, file: {path: var/log/../out.log}}', 'logging.file.path'];
+        yield 'unlimited retention' => ['logging: {output: file, file: {maxFiles: 0}}', 'logging.file.maxFiles'];
+        yield 'quoted retention' => ['logging: {output: file, file: {maxFiles: "7"}}', 'logging.file.maxFiles'];
+        yield 'quoted Swagger flag' => ['swagger: {enabled: "false"}', 'swagger.enabled must have type bool'];
+        yield 'missing Swagger flag' => ['swagger: null', 'swagger.enabled is required'];
         yield 'quoted boolean' => ['app: {debug: "false"}', 'app.debug must have type bool'];
         yield 'numeric version' => ['app: {version: 1}', 'app.version'];
         yield 'null host' => ['database: {host: null}', 'database.host'];

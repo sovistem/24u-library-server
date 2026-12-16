@@ -1,2 +1,3 @@
-# Inherit base settings. Supply isolated database credentials at test runtime.
-{}
+# Keep expected client errors quiet while retaining server failures.
+logging:
+  level: warning
