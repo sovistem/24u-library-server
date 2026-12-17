@@ -1,5 +1,5 @@
 # Library – otevřené otázky
-Revize 4 | 17. 12. 2026
+Revize 5 | 17. 12. 2026
 
 ## Externí otázky – uzavřeno 5/5
 | ID | Odpověď zadavatele (15. 12., přepis uživatele) | Dopad |
@@ -15,7 +15,7 @@ Revize 4 | 17. 12. 2026
 |---|---|---|
 | I-01 | **Uzavřeno 17. 12. 2026.** Všech šest bodů potvrzeno, D-36 a SECURITY.md §5.2. Backend ověřen v §5.8, zbývá integrace klienta a HTTPS. | Auth |
 | I-02 | DTO detaily, názvy parametrů a error codes z API_DESIGN.md jsou pracovní návrhy; ověřit OpenAPI | Příslušný slice |
-| I-03 | Multipart field, limity PHP/Apache, souběžný import, exportní limit a stavový kód; JSON Schema versus částečná validace | Import/export |
+| I-03 | **Uzavřeno 17. 12. 2026.** Všech šest bodů potvrzeno v D-37. Import formulářem, export jako příloha application/octet-stream. Limity a veřejná metadata viz D-28 a API_DESIGN.md. | Import P0, export P2 |
 | I-04 | Rating uzavřen; ověřit DECIMAL/PDO mapping a CHECK | DB |
 | I-05 | MariaDB image, collation pro duplicity a search, UUID mapping Phinx, složený index | Migrace |
 | I-06 | PHP a Composer platforma, Argon2id/pdo_mysql, ramsey/uuid, skutečné verze | Instalace |

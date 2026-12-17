@@ -91,6 +91,7 @@ cors:
   exposedHeaders:
     - X-Request-ID
     - Retry-After
+    - Location
 
   # Allow credentialed requests (e.g. refresh token cookie).
   allowCredentials: true

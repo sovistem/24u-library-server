@@ -108,7 +108,7 @@ final class HttpServerTest extends TestCase
         [$health, $body] = $this->request('GET', '/api/health', 200, $headers);
         self::assertSame(['status' => 'ok'], json_decode($body, true, flags: JSON_THROW_ON_ERROR));
         self::assertSame('application/json', $health['content-type']);
-        self::assertSame('X-Request-ID, Retry-After', $health['access-control-expose-headers']);
+        self::assertSame('X-Request-ID, Retry-After, Location', $health['access-control-expose-headers']);
         self::assertTrue(Uuid::isValid($health['x-request-id']));
 
         [$error, $body] = $this->request('POST', '/api/health', 405, $headers);
@@ -117,6 +117,22 @@ final class HttpServerTest extends TestCase
         self::assertSame('application/problem+json', $error['content-type']);
         self::assertNotSame($health['x-request-id'], $error['x-request-id']);
         self::assertSame($error['x-request-id'], json_decode($body, true, flags: JSON_THROW_ON_ERROR)['requestId']);
+    }
+
+    /** Browsers must be able to request permission for an authenticated DELETE without a token. */
+    public function testDeleteBookPreflight(): void
+    {
+        $this->start('development');
+        $origin = 'http://localhost:5173';
+        [$headers, $body] = $this->request('OPTIONS', '/api/books/' . Uuid::uuid7()->toString(), 204, [
+            "Origin: $origin",
+            'Access-Control-Request-Method: DELETE',
+            'Access-Control-Request-Headers: authorization',
+        ]);
+        self::assertSame('', $body);
+        self::assertSame($origin, $headers['access-control-allow-origin']);
+        self::assertContains('DELETE', explode(', ', $headers['access-control-allow-methods']));
+        self::assertContains('Authorization', explode(', ', $headers['access-control-allow-headers']));
     }
 
     public function testDevelopmentServesDocumentationAndAssets(): void

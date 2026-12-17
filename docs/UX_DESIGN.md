@@ -1,8 +1,11 @@
 # Library – UX a frontend design
-Revize 3 | 15. 12. 2026. Funkční návrh; konkrétní rozložení a komponentové názvy jsou implementační návrhy. Vue 3 Composition API, TS, Vite, PrimeVue, SCSS, Router, Pinia, Axios, vue-i18n. Storybook P2.
+Revize 4 | 17. 12. 2026. Funkční návrh; konkrétní rozložení a komponentové názvy jsou implementační návrhy. Vue 3 Composition API, TS, Vite, PrimeVue, SCSS, Router, Pinia, Axios, vue-i18n. Storybook P2.
 
 ## Layout a navigace
-Jeden veřejný katalog, admin akce podmíněně zobrazeny po loginu. Návrh zrušit duplicitní /admin/books, bez login stránky (schválen modal). `/` -> `/books`, `/books` tabulka, `/books/{id}` tabulka + detail overlay Drawer; zachovat query search/page/pageSize/sortBy/sortDirection mezi detailem a katalogem. Deep link a F5 fungují přes Apache SPA fallback, ne pro /api. Neexistující kniha -> chybový stav v Draweru, ne prázdná stránka. Create/edit/import/login řízeny stavem, bez vlastní route. Z detailu edit změní obsah Draweru, URL detailu zůstává; návrat/close zachová katalog a query. Browser Back/Forward respektovat; při přímém deep linku close přejde na katalog, nikoli mimo app. Návrh guard pro neuložené změny i při navigaci/close, neblokovat logout (citlivý admin stav zahodit).
+
+Domovská stránka `/` obsahuje panel „Knih celkem“ a odkaz na katalog `/books` (D-38). Počet načte z `GET /api/statistics` z pole `totalBooks`. Při načítání nebo chybě nezobrazovat nulu jako náhradní údaj. Katalog zůstává dostupný i při chybě statistik.
+
+Jeden veřejný katalog, admin akce podmíněně zobrazeny po loginu. Návrh zrušit duplicitní /admin/books, bez login stránky (schválen modal). `/books` tabulka, `/books/{id}` tabulka + detail overlay Drawer; zachovat query search/page/pageSize/sortBy/sortDirection mezi detailem a katalogem. Deep link a F5 fungují přes Apache SPA fallback, ne pro /api. Neexistující kniha -> chybový stav v Draweru, ne prázdná stránka. Create/edit/import/login řízeny stavem, bez vlastní route. Z detailu edit změní obsah Draweru, URL detailu zůstává; návrat/close zachová katalog a query. Browser Back/Forward respektovat; při přímém deep linku close přejde na katalog, nikoli mimo app. Návrh guard pro neuložené změny i při navigaci/close, neblokovat logout (citlivý admin stav zahodit).
 
 Header: Library vlevo, vpravo login button pro anonymous, po loginu Avatar (iniciály) + Menu se jménem/username a logout. `/api/auth/me`; žádná správa profilů. Login Dialog s generic error, loading, focus a password input; při úspěchu zůstává katalog i filtr. Expirace/logout skryje admin akce, zavře nebo bezpečně přepne admin formulář, veřejný detail může zůstat. Bez blikání admin ovládání při bootstrapu auth; backend vždy vynucuje oprávnění.
 

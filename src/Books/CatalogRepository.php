@@ -6,11 +6,18 @@ namespace Library\Books;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use PDOException;
+use PDOStatement;
 
 final readonly class CatalogRepository
 {
     public function __construct(private PDO $db)
     {
+    }
+
+    public function totalBooks(): int
+    {
+        return (int) $this->db->query('SELECT COUNT(*) FROM books')->fetchColumn();
     }
 
     public function page(CatalogQuery $query): array
@@ -63,19 +70,79 @@ final readonly class CatalogRepository
         return $items;
     }
 
-    public function findById(string $id): ?array
+    public function findById(string $id, bool $forUpdate = false): ?array
     {
-        $statement = $this->db->prepare(<<<'SQL'
+        $sql = <<<'SQL'
             SELECT id, title, author_given_names, author_family_name, publication_year, rating,
                    annotation, created_at, updated_at
             FROM books WHERE id = ?
-            SQL);
+            SQL;
+        $statement = $this->db->prepare($forUpdate ? $sql . ' FOR UPDATE' : $sql);
         $statement->execute([$id]);
         $row = $statement->fetch();
         if ($row === false) {
             return null;
         }
 
+        return $this->detail($row);
+    }
+
+    /** Let the unique index arbitrate competing writes and return the actual stored values. */
+    public function insert(string $id, BookWrite $book): array
+    {
+        $statement = $this->db->prepare(<<<'SQL'
+            INSERT INTO books (id, title, author_given_names, author_family_name, publication_year,
+                               annotation, rating, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+            RETURNING id, title, author_given_names, author_family_name, publication_year,
+                      annotation, rating, created_at, updated_at
+            SQL);
+        $this->executeWrite($statement, [
+            $id, $book->title, $book->authorGivenNames, $book->authorFamilyName,
+            $book->publicationYear, $book->annotation, $book->rating,
+        ]);
+
+        return $this->detail($statement->fetch());
+    }
+
+    public function update(string $id, BookWrite $book): void
+    {
+        $statement = $this->db->prepare(<<<'SQL'
+            UPDATE books
+            SET title = ?, author_given_names = ?, author_family_name = ?, publication_year = ?,
+                annotation = ?, rating = ?, updated_at = UTC_TIMESTAMP(6)
+            WHERE id = ?
+            SQL);
+        $this->executeWrite($statement, [
+            $book->title, $book->authorGivenNames, $book->authorFamilyName,
+            $book->publicationYear, $book->annotation, $book->rating, $id,
+        ]);
+    }
+
+    /** A single statement distinguishes the winning delete from a missing or already deleted ID. */
+    public function delete(string $id): bool
+    {
+        $statement = $this->db->prepare('DELETE FROM books WHERE id = ?');
+        $statement->execute([$id]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    private function executeWrite(PDOStatement $statement, array $values): void
+    {
+        try {
+            $statement->execute($values);
+        } catch (PDOException $error) {
+            if (($error->errorInfo[1] ?? null) === 1062
+                && str_ends_with($error->errorInfo[2] ?? '', "for key 'uq_books_identity'")) {
+                throw new DuplicateBookException(previous: $error);
+            }
+            throw $error;
+        }
+    }
+
+    private function detail(array $row): array
+    {
         return $this->listItem($row) + [
             'annotation' => $row['annotation'],
             'createdAt' => $this->utcTimestamp($row['created_at']),

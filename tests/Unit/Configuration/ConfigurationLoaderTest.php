@@ -278,7 +278,7 @@ final class ConfigurationLoaderTest extends TestCase
         self::assertSame('test_user', $configuration->database->username);
     }
 
-    /** The default production configuration must bind all three option groups. */
+    /** The default production configuration must bind the option groups. */
     public function testLoadBindsProductionSettings(): void
     {
         $this->copyProjectSettings();
@@ -296,6 +296,8 @@ final class ConfigurationLoaderTest extends TestCase
         self::assertSame('mariadb', $configuration->database->host);
         self::assertSame(3306, $configuration->database->port);
         self::assertSame('library_test', $configuration->database->name);
+        self::assertSame(5242880, $configuration->import->maxFileSizeBytes);
+        self::assertSame(1000, $configuration->import->maxItems);
         self::assertSame(32, $configuration->tokens->tokenLengthBytes);
         self::assertSame(900, $configuration->tokens->accessTokenTtlSeconds);
         self::assertSame(28800, $configuration->tokens->sessionTtlSeconds);
@@ -308,6 +310,7 @@ final class ConfigurationLoaderTest extends TestCase
         file_put_contents($this->root . '/config/appsettings.development.yaml', <<<'YAML'
             app: {debug: true}
             database: {port: 3307}
+            import: {maxItems: 25}
             YAML);
         file_put_contents($this->root . '/.env', <<<'ENV'
             APP_ENV=development
@@ -327,6 +330,8 @@ final class ConfigurationLoaderTest extends TestCase
 
         self::assertSame(Environment::Development, $configuration->environment);
         self::assertTrue($configuration->app->debug);
+        self::assertSame(25, $configuration->import->maxItems);
+        self::assertSame(5242880, $configuration->import->maxFileSizeBytes);
         self::assertSame('runtime-db', $configuration->database->host);
         self::assertSame(3309, $configuration->database->port);
         self::assertSame('local_library', $configuration->database->name);
@@ -430,6 +435,13 @@ final class ConfigurationLoaderTest extends TestCase
     /** Distinguish invalid source types from option limits and production-only rules. */
     public static function invalidTypedSettings(): iterable
     {
+        yield 'missing import' => ['import: null', 'import.maxFileSizeBytes'];
+        yield 'zero file size' => ['import: {maxFileSizeBytes: 0}', 'import.maxFileSizeBytes'];
+        yield 'oversized file' => ['import: {maxFileSizeBytes: 5242881}', 'import.maxFileSizeBytes'];
+        yield 'string file size' => ['import: {maxFileSizeBytes: "100"}', 'import.maxFileSizeBytes'];
+        yield 'negative item limit' => ['import: {maxItems: -1}', 'import.maxItems'];
+        yield 'too many items' => ['import: {maxItems: 1001}', 'import.maxItems'];
+        yield 'float item limit' => ['import: {maxItems: 1.5}', 'import.maxItems'];
         yield 'production cookie' => ['auth: {cookies: {secure: false}}', 'auth.cookies.secure'];
         yield 'readable cookie' => ['auth: {cookies: {httpOnly: false}}', 'auth.cookies'];
         yield 'insecure origin' => ['auth: {csrf: {trustedOrigins: ["http://library.test"]}}', 'auth.csrf.trustedOrigins'];

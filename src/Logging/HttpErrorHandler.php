@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Library\Logging;
 
 use Library\Auth\LoginLimitException;
+use Library\Books\DuplicateBookException;
+use Library\Books\ImportDeadlockException;
 use Library\Http\BearerAuthenticationException;
 use Library\Http\ValidationException;
 use PDOException;
@@ -19,6 +21,12 @@ final class HttpErrorHandler extends ErrorHandler
     /** Slim defaults to 200 for OPTIONS, even when the request failed. */
     protected function determineStatusCode(): int
     {
+        if ($this->exception instanceof ImportDeadlockException) {
+            return 503;
+        }
+        if ($this->exception instanceof DuplicateBookException) {
+            return 409;
+        }
         if ($this->exception instanceof ValidationException) {
             return 422;
         }
@@ -67,12 +75,17 @@ final class HttpErrorHandler extends ErrorHandler
                 400 => 'INVALID_JSON',
                 401 => $this->request->getUri()->getPath() === '/api/auth/login' ? 'LOGIN_FAILED' : 'UNAUTHORIZED',
                 403 => str_starts_with($this->request->getUri()->getPath(), '/api/auth/') ? 'CSRF_FAILED' : 'FORBIDDEN',
+                413 => 'PAYLOAD_TOO_LARGE',
                 415 => 'UNSUPPORTED_MEDIA_TYPE',
                 429 => 'RATE_LIMITED',
                 503 => 'SERVICE_UNAVAILABLE',
                 404 => 'NOT_FOUND',
                 405 => 'METHOD_NOT_ALLOWED',
-                409 => $this->request->getUri()->getPath() === '/api/auth/logout' ? 'AUTH_SESSION_CONFLICT' : 'HTTP_409',
+                409 => match (true) {
+                    $this->exception instanceof DuplicateBookException => 'DUPLICATE_BOOK',
+                    $this->request->getUri()->getPath() === '/api/auth/logout' => 'AUTH_SESSION_CONFLICT',
+                    default => 'HTTP_409',
+                },
                 422 => 'VALIDATION_FAILED',
                 500 => 'INTERNAL_SERVER_ERROR',
                 default => 'HTTP_' . $this->statusCode,

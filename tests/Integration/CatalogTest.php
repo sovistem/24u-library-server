@@ -44,6 +44,25 @@ final class CatalogTest extends TestCase
         return json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
     }
 
+    /** The public total includes distinct editions and tracks deletions even with catalog filters present. */
+    public function testPublicStatistics(): void
+    {
+        $path = '/api/statistics';
+        self::assertSame(['totalBooks' => 0], $this->get([], path: $path));
+        $insert = $this->db->prepare(<<<'SQL'
+            INSERT INTO books (id, title, author_given_names, author_family_name, publication_year, created_at, updated_at)
+            VALUES (?, 'Duna', 'Frank', 'Herbert', ?, NOW(), NOW())
+            SQL);
+        $id = Uuid::uuid7()->toString();
+        $insert->execute([$id, 1965]);
+        $insert->execute([Uuid::uuid7()->toString(), 1966]);
+        $params = ['search' => '1965', 'page' => 2, 'pageSize' => 1];
+        self::assertSame(1, $this->get($params)['pagination']['totalItems']);
+        self::assertSame(['totalBooks' => 2], $this->get($params, path: $path));
+        $this->db->prepare('DELETE FROM books WHERE id = ?')->execute([$id]);
+        self::assertSame(['totalBooks' => 1], $this->get([], path: $path));
+    }
+
     /** Match words across fields, preserve literal wildcards and return typed list data. */
     public function testSearchAndPagination(): void
     {

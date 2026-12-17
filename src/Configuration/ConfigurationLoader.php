@@ -9,6 +9,7 @@ use Library\Configuration\Options\AdminOptions;
 use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
+use Library\Configuration\Options\ImportOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
@@ -56,6 +57,10 @@ final class ConfigurationLoader
                 tokenLengthBytes: $this->required($settings, 'auth.tokens.tokenLengthBytes', 'int'),
                 accessTokenTtlSeconds: $this->required($settings, 'auth.tokens.accessTokenTtlSeconds', 'int'),
                 sessionTtlSeconds: $this->required($settings, 'auth.tokens.sessionTtlSeconds', 'int')
+            ),
+            import: new ImportOptions(
+                maxFileSizeBytes: $this->required($settings, 'import.maxFileSizeBytes', 'int'),
+                maxItems: $this->required($settings, 'import.maxItems', 'int')
             ),
             login: new LoginOptions(
                 environment: $environment,

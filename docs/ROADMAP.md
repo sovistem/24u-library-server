@@ -1,6 +1,6 @@
 # Library – roadmap a stav projektu
 
-Revize 3 | Zahájení 14. 12. 2026 | Odevzdání pátek 18. 12. 2026
+Revize 4 | Zahájení 14. 12. 2026 | Odevzdání pátek 18. 12. 2026
 
 Stav k úterý 15. 12. odpoledne. Harmonogram je návrh, nikoli závazný odhad; kapacita a přesný čas odevzdání neznámé. FileMaker má známý základní rozsah; stav realizace není ověřen. Nepředpokládat, že všechny zbývající dny patří Library.
 
@@ -16,7 +16,7 @@ Stav k úterý 15. 12. odpoledne. Harmonogram je návrh, nikoli závazný odhad;
 - [x] Revize v3 centrálních dokumentů připravena; přidání do projektu/repozitářů provede uživatel.
 - [ ] První commit/push a composer validate/audit: výsledek nepotvrzen.
 - [x] Rating/JSON a základní security/API/UX směry uzavřeny; detailní návrhy viz příslušné dokumenty.
-- [ ] Docker/Apache, MariaDB, Phinx, další PHP balíčky a implementace.
+- [x] Docker/Apache, MariaDB, Phinx a backendové závislosti.
 - [x] Frontend stack schválen, frontend inicializován dle uživatele; build a balíčky neověřeny.
 - [ ] Testy, CI, finální README a odevzdání.
 
@@ -37,17 +37,22 @@ Pokud FileMaker vyžaduje více času, odložit P2 a potom nepovinné P1 UI/CRUD
 ### P0 – zadání a nutné zprovoznění
 - [ ] Veřejné repozitáře a průběžné commity.
 - [ ] Minimální security design a API kontrakty; společné konvence.
-- [ ] Apache/PHP a Docker Compose, MariaDB persistence, Phinx a automatický bootstrap admina.
+- [x] Apache/PHP a Docker Compose, MariaDB persistence, Phinx a automatický bootstrap admina.
+- [x] Čistá instalace backendu v izolované kopii přes `sh setup.sh` i lokální PHP pro IDE přes `sh setup.sh --ide`.
 - [ ] Veřejný seznam/detail a tisk.
 - [x] Backend autentizace – login, me, refresh/logout, CSRF, rate limiting a testy 5.8.
 - [ ] Zapojit přihlášení ve frontendu a chránit každý zápis knih na serveru.
-- [ ] Přidání knihy, validace a import JSON.
+- [x] Backendové přidání knihy a sdílená validace.
+- [x] Backendový import JSON podle D-37.
+- [ ] Napojení formulářů přidání a importu ve frontendu.
 - [ ] Přehledné UI, vlastní SCSS, srozumitelné chyby.
 - [ ] README s ověřenými příkazy a test čistého klonu obou repozitářů.
 
 ### P1 – dohodnutá rozšíření a kvalita
 - [ ] Kontrola duplicity v DB a klientská chybová hláška (schválená integrita, realizovat s knihami).
-- [ ] Editace a mazání knih.
+- [x] Backendová editace knih.
+- [x] Backendové smazání knihy.
+- [ ] Napojení editace a mazání ve frontendu včetně potvrzení smazání.
 - [ ] PHPUnit unit a integrační testy proti izolované MariaDB; kritické auth/validace/import/migrace ověřit i při nedostatku času.
 - [ ] OpenAPI + Swagger UI (schválený stack; neblokovat jimi základní funkcionalitu).
 - [ ] Responzivita, přístupnost, tiskový styl.
@@ -65,9 +70,27 @@ Pokud FileMaker vyžaduje více času, odložit P2 a potom nepovinné P1 UI/CRUD
 2. Docker/MariaDB/PDO/Phinx, DB migrace a startovací příkaz; ověřit UUID/collation/index.
 3. Veřejný books list/detail jako první vertical slice.
 4. Auth slice: inicializace admina, login, middleware, refresh/logout, testy bezpečnostních scénářů.
-5. Admin add + validace + duplicity; edit/delete dle kapacity; import po potvrzení kontraktu.
+5. Správa knih a import podle šesté vlny níže.
 6. UI souběžně podle UX_DESIGN.md, tisk, integrace.
 7. Clean-install test, dokumentace a případně CI/export/performance.
+
+### Šestá vlna – schválené pořadí backendu, 17. 12. 2026
+
+| Krok | Obsah | Stav |
+|---|---|---|
+| 6.1 | Společná validace knih | Hotovo |
+| 6.2 | Přidání knihy přes POST /api/books | Hotovo |
+| 6.3 | Příprava importu a uzavření I-03 v D-37 | Hotovo |
+| 6.4 | Konfigurace limitů a veřejný GET /api/capabilities | Hotovo |
+| 6.5 | Zpracování uploadu a validace JSON | Hotovo |
+| 6.6 | Transakční import přes POST /api/books/import | Hotovo |
+| 6.7 | Souhrnné testy importu a dokumentace | Hotovo |
+| 6.8 | Editace přes PUT /api/books/{id} | Hotovo |
+| 6.9 | Smazání přes DELETE /api/books/{id} | Hotovo |
+| 6.10 | Souhrnná kontrola administrátorských endpointů | Hotovo |
+| 6.11 | Veřejný GET /api/statistics pro panel na domovské stránce (D-38) | Hotovo |
+
+Export JSON přes GET /api/books/export zůstává volitelný P2. Přenos a limity jsou schválené v D-37.
 
 ## 5. Tematická vlákna a pravidla práce
 

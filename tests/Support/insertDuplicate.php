@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+use Library\Books\BookWrite;
+use Library\Books\CatalogRepository;
+use Library\Books\DuplicateBookException;
 use Library\Database\PdoFactory;
 use Library\Tests\Support\IntegrationDatabase;
 use Ramsey\Uuid\Uuid;
@@ -12,10 +15,9 @@ $db = PdoFactory::create(IntegrationDatabase::options());
 $db->exec('SET SESSION innodb_lock_wait_timeout = 10');
 echo $db->query('SELECT CONNECTION_ID()')->fetchColumn(), PHP_EOL;
 try {
-    $db->prepare('INSERT INTO books (id, title, author_family_name, publication_year, created_at, updated_at)
-        VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))')
-        ->execute([Uuid::uuid7()->toString(), $argv[1], 'Čapek', 1936]);
+    $book = new BookWrite($argv[1], '', 'Čapek', 1936, null, null);
+    (new CatalogRepository($db))->insert(Uuid::uuid7()->toString(), $book);
     exit(1);
-} catch (PDOException $error) {
-    exit($error->errorInfo[1] === 1062 && str_contains($error->errorInfo[2], 'uq_books_identity') ? 0 : 2);
+} catch (DuplicateBookException) {
+    exit(0);
 }

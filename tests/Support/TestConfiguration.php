@@ -8,6 +8,7 @@ use Library\Configuration\Environment;
 use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
+use Library\Configuration\Options\ImportOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
@@ -21,7 +22,8 @@ final class TestConfiguration
         bool $swaggerEnabled = false,
         ?LoggingOptions $logging = null,
         ?CorsOptions $cors = null,
-        ?DatabaseOptions $database = null
+        ?DatabaseOptions $database = null,
+        ?ImportOptions $import = null
     ): Configuration {
         return new Configuration(
             Environment::Testing,
@@ -31,7 +33,8 @@ final class TestConfiguration
             new SwaggerOptions($swaggerEnabled),
             $logging ?? new LoggingOptions('library', 'warning', 'stderr', 'json', dirname(__DIR__, 2)),
             $cors ?? new CorsOptions(false, [], [], [], [], false, 0),
-            new LoginOptions(Environment::Testing, ['https://library.test'], 'library_refresh_token', true, 5, 60, true, 'Lax')
+            new LoginOptions(Environment::Testing, ['https://library.test'], 'library_refresh_token', true, 5, 60, true, 'Lax'),
+            $import ?? new ImportOptions(5242880, 1000)
         );
     }
 }

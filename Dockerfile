@@ -29,6 +29,7 @@ COPY resources/ ./resources/
 COPY public/ ./public/
 
 # 5. Serve only public/ and keep Apache running as the container process.
+COPY docker/import.ini $PHP_INI_DIR/conf.d/import.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 RUN apache2ctl configtest
 CMD ["apache2-foreground"]

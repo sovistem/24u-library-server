@@ -9,6 +9,7 @@ use Library\Configuration\Environment;
 use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
+use Library\Configuration\Options\ImportOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
@@ -34,6 +35,7 @@ final class ContainerFactory
             AppOptions::class => $configuration->app,
             CorsOptions::class => $configuration->cors,
             DatabaseOptions::class => $configuration->database,
+            ImportOptions::class => $configuration->import,
             LoginOptions::class => $configuration->login,
             TokenOptions::class => $configuration->tokens,
             SwaggerOptions::class => $configuration->swagger,

@@ -1,6 +1,6 @@
 # Library – registr technických rozhodnutí
 
-Revize 4 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
+Revize 5 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
 
 ## 1. Stack, architektura a prostředí
 
@@ -49,7 +49,7 @@ Viz `DATA_MODEL.md` (schválený logický model; přesný SQL/Phinx mapping se o
 
 ## 3. Import/export
 
-Potvrzený upload JSON z klienta na server a zákaz duplicit. Potvrzeno: validovat strukturu a jednotlivé záznamy, přeskočit nevalidní a duplicitní položky a vrátit souhrn; nevalidní JSON odmítnout celý, neočekávanou DB chybu rollbackovat. Import v jedné transakci, 5 MiB / 1000 položek; souhrn úspěchů, duplicit a chyb. Limity exportu ve stejném rozsahu jako import jsou návrh dle uživatelova směru; export nekrátit. Sdílet validaci s ručním CRUD; opakovaný import je idempotentní z hlediska stavu dat. Schváleno `schemaVersion: 1` a pole `books` se strukturovaným autorem; viz examples/books.schema.json a API_DESIGN.md. Export bez interních ID ve stejném formátu, round-trip test; bonus.
+Import je povinný (P0). Export zůstává volitelný (P2) s potvrzeným formátem pro zpětný import. Závazná pravidla přenosu, validace, transakcí a limitů určuje D-37. Příklady požadavků a odpovědí jsou v API_DESIGN.md.
 
 ## 4. Bezpečnost a autentizace
 
@@ -88,7 +88,8 @@ Monolog přes `Psr\\Log\\LoggerInterface`, konfigurovatelné log level/format, J
 | GET | /api/books | Veřejný |
 | GET | /api/books/{id} | Veřejný |
 | GET | /api/books/print | Veřejný, bez stránkování |
-| GET | /api/capabilities | Veřejný, návrh názvu |
+| GET | /api/capabilities | Veřejný, D-28 |
+| GET | /api/statistics | Veřejný, D-38 |
 | POST | /api/books | Admin |
 | PUT | /api/books/{id} | Admin, rozšíření |
 | DELETE | /api/books/{id} | Admin, rozšíření |
@@ -108,7 +109,7 @@ Statické cesty import/export nesmějí kolidovat s UUID route. Žádné /api/us
 | D-25 | Serverové stránkování, filtr a sort; výchozí pageSize 10, klient volí velikost | Potvrzeno; max 100 návrh |
 | D-26 | Smart Search napříč zobrazenými sloupci, serverový | Potvrzeno; tokenizace/LIKE a accent-insensitive vyhledávání návrh |
 | D-27 | Samostatný print endpoint se stejnými filtry a sortem, bez stránkování | Potvrzeno |
-| D-28 | Veřejná metadata limitů importu/exportu; /api/capabilities | Potvrzený směr; název a DTO návrh |
+| D-28 | Veřejný GET /api/capabilities vrací import.maxFileSizeBytes, import.maxItems a export.enabled | Potvrzeno, D-37 a API_DESIGN.md |
 | D-29 | Login modal, podmíněné admin akce, avatar/menu, detail overlay Drawer s URL, create/edit bez vlastní URL | Potvrzeno; jediný katalog bez /admin/books je návrh vyplývající z požadavku |
 | D-30 | Vue-i18n, pouze čeština; zdrojový kód anglicky | Potvrzeno |
 | D-31 | Mobile-first, SCSS breakpointy xs/sm/md/lg/xl/xxl, CSS custom properties, LayoutStore, jeden ResizeObserver, v-breakpoint | Potvrzeno |
@@ -122,3 +123,18 @@ Zadavatel 15. 12. potvrdil framework, TypeScript, vlastní JSON formát, admin h
 ## D-36 – I-01 schválena 17. 12. 2026
 
 Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervací na IP za 60 s), CSRF hlavička a kontrola původu, host-only refresh cookie s Lax, single-flight + Web Locks + BroadcastChannel s lokálním fallbackem, bez opakování ztraceného refreshe, nahrazení původní relace při loginu a idempotentní logout s 409 při konfliktu. Schválení neznačí dokončenou implementaci.
+
+## D-37 – I-03 uzavřena 17. 12. 2026
+
+**Potvrzeno všech šest bodů.** Stav implementace sleduje DEVELOPMENT_STATUS.md.
+
+1. **Přenos importu.** Administrátor odešle na `POST /api/books/import` jeden soubor v poli `file` formuláře `multipart/form-data`. Vyžaduje se Bearer access token. Obsah ověřuje server bez ohledu na název a deklarovaný MIME typ souboru. Soubor nepatří do `public/`.
+2. **Limity.** Aplikace načítá z konfigurace nejvýše 5 MiB (5 242 880 bajtů) na soubor a 1 000 položek. PHP má `upload_max_filesize=6M` a `post_max_size=8M`, Apache pro import `LimitRequestBody 7340032` (7 MiB). Rezerva pokrývá formulářovou obálku. Veřejné limity zpřístupní D-28.
+3. **Validace.** Neplatný JSON, obálka nebo překročení limitu odmítne celý soubor. Objekt smí obsahovat pouze `schemaVersion` (celé číslo 1) a pole `books`. Prázdné pole je platné. Každou knihu ověří společný BookWriteValidator. JSON Schema popisuje plně platný soubor. Pro běh aplikace se nepřidává knihovna JSON Schema.
+4. **Transakce a souběh.** Jedna transakce uloží validní nové knihy v pořadí souboru. První validní výskyt vyhrává. Konflikt `uq_books_identity` se přeskočí bez změny existujících dat. Souběh řeší UNIQUE bez globálního zámku. Opakování importu nevytvoří duplicity. Při deadlocku se celá dávka vrátí zpět s HTTP 503 bez automatického opakování, při jiné neočekávané chybě zápisu s HTTP 500.
+5. **Výsledek.** Po úspěšném dokončení HTTP 200 i při nulovém počtu vložených knih. Souhrn obsahuje celkový počet, počty vložených, duplicitních a neplatných knih a důvody všech neplatných položek s indexem od nuly. Duplicity pouze souhrnně. Před commitem se úspěch neoznamuje. Chybové statusy určuje API_DESIGN.md.
+6. **Export.** Chráněný `GET /api/books/export` vrátí UTF-8 JSON jako soubor s `Content-Type: application/octet-stream` a `Content-Disposition: attachment; filename="books.json"`. Stejná obálka jako při importu, bez ID a auditních časů. Filtr a řazení katalogu bez stránkování. Stejné limity jako import včetně výsledné velikosti v bajtech. Při překročení HTTP 422 `EXPORT_LIMIT_EXCEEDED` bez zkrácení. Součástí případné implementace je test zpětného importu.
+
+## D-38 – statistiky a domovská stránka, 17. 12. 2026
+
+**Potvrzeno.** Krok 6.11 (P2) přidal veřejný `GET /api/statistics` s polem `totalBooks` pro počet všech knih bez ohledu na filtr a stránku katalogu. Dynamické statistiky jsou oddělené od konfigurace v D-28. Statistický panel bude na domovské stránce `/` s odkazem na veřejný katalog `/books`. V první verzi zobrazí pouze celkový počet knih.

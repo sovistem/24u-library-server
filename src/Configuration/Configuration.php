@@ -6,6 +6,7 @@ namespace Library\Configuration;
 use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
+use Library\Configuration\Options\ImportOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
@@ -23,7 +24,8 @@ final readonly class Configuration
         public SwaggerOptions $swagger,
         public LoggingOptions $logging,
         public CorsOptions $cors,
-        public LoginOptions $login
+        public LoginOptions $login,
+        public ImportOptions $import
     ) {
         if ($environment === Environment::Production && $app->debug) {
             throw new ConfigurationException('app.debug must be false in production.');

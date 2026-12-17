@@ -6,6 +6,7 @@
 !config/appsettings*.yaml
 !docker/
 !docker/apache.conf
+!docker/import.ini
 !public/
 !public/index.php
 !resources/

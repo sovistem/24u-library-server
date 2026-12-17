@@ -5,6 +5,7 @@ namespace Library\Controllers;
 
 use Library\Books\CatalogQuery;
 use Library\Books\CatalogRepository;
+use Library\Http\BookRequest;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Parameter\Query;
 use OpenApi\Spec\Property;
@@ -28,10 +29,43 @@ use Slim\Exception\HttpNotFoundException;
         new Property(property: 'rating', schema: new Schema(type: ['number', 'null'])),
     ]
 )]
+#[Schema(
+    schema: 'BookDetail',
+    allOf: [
+        new Schema(ref: '#/components/schemas/BookListItem'),
+        new Schema(type: 'object', required: ['annotation', 'createdAt', 'updatedAt'], properties: [
+            new Property(property: 'annotation', schema: new Schema(type: ['string', 'null'])),
+            new Property(property: 'createdAt', schema: new Schema(type: 'string', format: 'date-time')),
+            new Property(property: 'updatedAt', schema: new Schema(type: 'string', format: 'date-time')),
+        ]),
+    ]
+)]
 final readonly class CatalogController
 {
     public function __construct(private CatalogRepository $catalog)
     {
+    }
+
+    #[OA\Operation\Get(
+        path: '/api/statistics',
+        operationId: 'getStatistics',
+        summary: 'Count all books regardless of catalog filters and pagination',
+        tags: ['Books'],
+        responses: [
+            new OA\Response(response: 200, description: 'Public library statistics', content: new OA\MediaType\Json(
+                type: 'object',
+                required: ['totalBooks'],
+                properties: [
+                    new Property(property: 'totalBooks', schema: new Schema(type: 'integer', minimum: 0)),
+                ]
+            )),
+        ]
+    )]
+    public function statistics(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $response->getBody()->write(json_encode(['totalBooks' => $this->catalog->totalBooks()], JSON_THROW_ON_ERROR));
+
+        return $response->withHeader('Content-Type', 'application/json');
     }
 
     #[OA\Operation\Get(
@@ -120,26 +154,14 @@ final readonly class CatalogController
         ],
         responses: [
             new OA\Response(response: 200, description: 'Book detail', content: new OA\MediaType\Json(
-                schema: new Schema(allOf: [
-                    new Schema(ref: '#/components/schemas/BookListItem'),
-                    new Schema(type: 'object', required: ['annotation', 'createdAt', 'updatedAt'], properties: [
-                        new Property(property: 'annotation', schema: new Schema(type: ['string', 'null'])),
-                        new Property(property: 'createdAt', schema: new Schema(type: 'string', format: 'date-time')),
-                        new Property(property: 'updatedAt', schema: new Schema(type: 'string', format: 'date-time')),
-                    ]),
-                ])
+                schema: new Schema(ref: '#/components/schemas/BookDetail')
             )),
             new OA\Response(response: 404, description: 'Invalid UUID v7 or unknown book (NOT_FOUND)'),
         ]
     )]
     public function detail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $id = $args['id'];
-        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $id)) {
-            throw new HttpNotFoundException($request);
-        }
-
-        $book = $this->catalog->findById($id);
+        $book = $this->catalog->findById(BookRequest::id($request, $args['id']));
         if ($book === null) {
             throw new HttpNotFoundException($request);
         }

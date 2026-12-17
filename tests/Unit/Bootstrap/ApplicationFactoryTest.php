@@ -7,6 +7,7 @@ use Library\Bootstrap\ApplicationFactory;
 use Library\Configuration\Configuration;
 use Library\Configuration\Environment;
 use Library\Configuration\Options\AppOptions;
+use Library\Configuration\Options\ImportOptions;
 use Library\Configuration\Options\LoggingOptions;
 use Library\Tests\Support\TestConfiguration;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,6 +31,22 @@ final class ApplicationFactoryTest extends TestCase
         self::assertSame($configuration->app, $container->get(AppOptions::class));
     }
 
+    /** Public metadata must reflect this container's limits without exposing any other options. */
+    public function testCapabilitiesUseConfiguredLimits(): void
+    {
+        $configuration = TestConfiguration::create(import: new ImportOptions(65536, 20));
+        $app = ApplicationFactory::fromConfiguration($configuration);
+        $request = (new ServerRequestFactory())->createServerRequest('GET', '/api/capabilities');
+        $response = $app->handle($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
+        self::assertSame([
+            'import' => ['maxFileSizeBytes' => 65536, 'maxItems' => 20],
+            'export' => ['enabled' => false],
+        ], json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR));
+    }
+
     /** Routing errors must reach the JSON error handler even for a browser request. */
     #[DataProvider('debugSettings')]
     public function testProblemsAreSafeRegardlessOfDebugSettings(Environment $environment, bool $debug): void
@@ -43,7 +60,8 @@ final class ApplicationFactoryTest extends TestCase
             $defaults->swagger,
             new LoggingOptions('library', 'critical', 'stderr', 'json', dirname(__DIR__, 3)),
             $defaults->cors,
-            $defaults->login
+            $defaults->login,
+            $defaults->import
         );
         $app = ApplicationFactory::fromConfiguration($configuration);
         $app->get('/failure', function (): never {

@@ -69,4 +69,9 @@ POST /api/auth/logout používá CsrfMiddleware i bez platných přihlašovacíc
 - LoginTest kontroluje záznamy Monologu při úspěchu a chybě CSRF. Obsahují ID požadavku, bez testovaného hesla, tokenů a jejich hexadecimálních SHA-256. Úklid odstraní nejvýše 100 starých pokusů na požadavek.
 - LogoutTest simuluje ztrátu odpovědi po commitu rotace. Odhlášení se starou cookie zneplatní i novou dvojici tokenů a ponechá druhou relaci funkční.
 - Chrome na lokálním HTTP, přímá volání API ve dvou záložkách. Cookie nebyla čitelná přes JavaScript na `/api/auth/me`. Obnova fungovala ve druhé záložce i po opětovném načtení první. Po logoutu další refresh vrátil 401. Atributy mazací cookie kontroluje samostatně Apache test.
-- Zbývá ověřit HTTPS a koordinaci požadavků v klientovi včetně scénářů souběhu uvedených výše. U budoucích zápisů knih ověřit middleware pro každou cestu.
+- Zbývá ověřit HTTPS a koordinaci požadavků v klientovi včetně scénářů souběhu uvedených výše.
+
+### Kontrola administrátorských endpointů 6.10
+
+- Přidání, import, úprava i smazání knih vyžadují platný access token v hlavičce Authorization. BookAdministrationTest ověřuje všechny čtyři cesty po expiraci access tokenu, po rotaci a po odhlášení. Refresh token použitý jako Bearer i starý access token s platnou refresh cookie vedou k 401 s výzvou Bearer a katalog zůstává beze změny.
+- Nový access token po rotaci umožní všechny čtyři zápisy. Test kontroluje, že Monolog nezaznamenal testovací tokeny, názvy ani anotace. Přidání, úprava a smazání zaznamenávají ID uživatele a knihy. U importu ověřuje ImportBooksTest ID uživatele a souhrnné počty.

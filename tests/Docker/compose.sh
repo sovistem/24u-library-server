@@ -59,6 +59,7 @@ check_backend() {
 }
 
 check_backend
+test "$(curl -fsS --max-time 5 "$url/api/statistics")" = '{"totalBooks":0}'
 # Exercise the Apache login route with synthetic runtime credentials and no token output.
 compose exec -T backend php -r '
     $context = stream_context_create(["http" => [
@@ -97,6 +98,132 @@ compose exec -T backend php -r '
     if ($me($data["accessToken"]) !== 200) {
         exit(1);
     }
+    // Seed the persistence check through Apache and require a conflict on the repeated write.
+    $create = stream_context_create(["http" => [
+        "method" => "POST",
+        "timeout" => 5,
+        "follow_location" => 0,
+        "ignore_errors" => true,
+        "header" => ["Content-Type: application/json", "Authorization: Bearer " . $data["accessToken"]],
+        "content" => json_encode(["title" => "Persistence", "author" => ["familyName" => "Test"], "publicationYear" => 2020]),
+    ]]);
+    $url = "http://127.0.0.1/api/books";
+    $book = json_decode(file_get_contents($url, false, $create), true, flags: JSON_THROW_ON_ERROR);
+    $headers = http_get_last_response_headers();
+    if (!str_contains($headers[0], " 201 ") || !in_array("Location: /api/books/" . $book["id"], $headers, true)
+        || json_decode(file_get_contents($url . "/" . $book["id"]), true, flags: JSON_THROW_ON_ERROR) !== $book) {
+        exit(1);
+    }
+    $duplicate = json_decode(file_get_contents($url, false, $create), true, flags: JSON_THROW_ON_ERROR);
+    if (!str_contains(http_get_last_response_headers()[0], " 409 ") || $duplicate["code"] !== "DUPLICATE_BOOK") {
+        exit(1);
+    }
+    // Replace the created book, then verify idempotence and the public representation.
+    $edit = stream_context_create(["http" => [
+        "method" => "PUT",
+        "timeout" => 5,
+        "follow_location" => 0,
+        "ignore_errors" => true,
+        "header" => ["Content-Type: application/json", "Authorization: Bearer " . $data["accessToken"]],
+        "content" => json_encode([
+            "title" => "Edited  book", "author" => ["familyName" => "Test"], "publicationYear" => 2021, "rating" => 4.5,
+        ]),
+    ]]);
+    $detailUrl = $url . "/" . $book["id"];
+    $edited = json_decode(file_get_contents($detailUrl, false, $edit), true, flags: JSON_THROW_ON_ERROR);
+    if (!str_contains(http_get_last_response_headers()[0], " 200 ")
+        || $edited["id"] !== $book["id"] || $edited["createdAt"] !== $book["createdAt"]
+        || $edited["title"] !== "Edited book" || $edited["rating"] !== 4.5
+        || json_decode(file_get_contents($detailUrl, false, $edit), true, flags: JSON_THROW_ON_ERROR) !== $edited
+        || json_decode(file_get_contents($detailUrl), true, flags: JSON_THROW_ON_ERROR) !== $edited) {
+        exit(1);
+    }
+    echo "Book replacement, replay and public GET passed.", PHP_EOL;
+    // The edit freed the original identity. Delete a fresh copy and retain the edited book.
+    $copy = json_decode(file_get_contents($url, false, $create), true, flags: JSON_THROW_ON_ERROR);
+    if (!str_contains(http_get_last_response_headers()[0], " 201 ") || $copy["id"] === $edited["id"]) {
+        exit(1);
+    }
+    $copyUrl = $url . "/" . $copy["id"];
+    $delete = stream_context_create(["http" => [
+        "method" => "DELETE",
+        "timeout" => 5,
+        "follow_location" => 0,
+        "ignore_errors" => true,
+        "header" => ["Authorization: Bearer " . $data["accessToken"]],
+    ]]);
+    if (file_get_contents($copyUrl, false, $delete) !== ""
+        || !str_contains(http_get_last_response_headers()[0], " 204 ")) {
+        exit(1);
+    }
+    $get = stream_context_create(["http" => ["ignore_errors" => true, "timeout" => 5, "follow_location" => 0]]);
+    foreach ([$delete, $get] as $context) {
+        $missing = json_decode(file_get_contents($copyUrl, false, $context), true, flags: JSON_THROW_ON_ERROR);
+        if (!str_contains(http_get_last_response_headers()[0], " 404 ") || $missing["code"] !== "NOT_FOUND") {
+            exit(1);
+        }
+    }
+    echo "Book deletion, replay and public GET passed.", PHP_EOL;
+    // Send the example file twice through PHP multipart parsing and the authenticated route.
+    $json = stream_get_contents(STDIN);
+    $total = count(json_decode($json, true, flags: JSON_THROW_ON_ERROR)["books"]);
+    $upload = static function (string $json, int $status) use ($url, $data): array {
+        $boundary = bin2hex(random_bytes(16));
+        $context = stream_context_create(["http" => [
+            "method" => "POST",
+            "timeout" => 30,
+            "follow_location" => 0,
+            "ignore_errors" => true,
+            "header" => [
+                "Content-Type: multipart/form-data; boundary=" . $boundary,
+                "Authorization: Bearer " . $data["accessToken"],
+            ],
+            "content" => "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"books.json\"\r\n"
+                . "Content-Type: application/json\r\n\r\n$json\r\n--$boundary--\r\n",
+        ]]);
+        $body = file_get_contents($url . "/import", false, $context);
+        if (!str_contains(http_get_last_response_headers()[0], " $status ")) {
+            throw new RuntimeException("Unexpected HTTP status for " . strlen($json) . " byte upload, expected $status.");
+        }
+        return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    };
+    foreach ([$total, 0] as $expected) {
+        if ($upload($json, 200) !== [
+            "totalItems" => $total, "importedItems" => $expected, "duplicateItems" => $total - $expected,
+            "invalidItems" => 0, "errors" => [],
+        ]) {
+            exit(1);
+        }
+    }
+    echo "Multipart import and replay passed for $total books.", PHP_EOL;
+    // Check both limits on the authenticated endpoint before any synthetic title exists.
+    $books = [];
+    for ($i = 1; $i <= 1000; ++$i) {
+        $books[] = [
+            "title" => "Batch $i", "author" => ["familyName" => "Test"], "publicationYear" => 2020,
+            "annotation" => str_repeat("a", 5000), "rating" => 4.5,
+        ];
+    }
+    $batch = json_encode(["schemaVersion" => 1, "books" => $books], JSON_THROW_ON_ERROR);
+    $batch = str_pad($batch, 5242880);
+    $books[] = $books[0];
+    $tooMany = json_encode(["schemaVersion" => 1, "books" => $books], JSON_THROW_ON_ERROR);
+    unset($books);
+    if ($upload($tooMany, 422)["errors"]["books"] !== ["TOO_MANY_ITEMS"]
+        || $upload($batch . " ", 413)["code"] !== "PAYLOAD_TOO_LARGE"
+        || $upload(str_pad($batch, 6291457), 413)["code"] !== "PAYLOAD_TOO_LARGE") {
+        exit(1);
+    }
+    unset($tooMany);
+    $start = hrtime(true);
+    $summary = $upload($batch, 200);
+    $elapsed = (hrtime(true) - $start) / 1000000;
+    if ($summary !== [
+        "totalItems" => 1000, "importedItems" => 1000, "duplicateItems" => 0, "invalidItems" => 0, "errors" => [],
+    ]) {
+        exit(1);
+    }
+    printf("Imported 1000 books (%d bytes) in %.1f ms through Apache.\n", strlen($batch), $elapsed);
     $original = explode(";", substr(reset($cookie), strlen("Set-Cookie: ")))[0];
     $context = stream_context_create(["http" => [
         "method" => "POST",
@@ -124,16 +251,7 @@ compose exec -T backend php -r '
     $cleared = "Set-Cookie: library_refresh_token=; Path=/api/auth; Max-Age=0; HttpOnly; SameSite=Lax; Secure";
     exit(str_contains($headers[0], " 204 ") && $body === "" && in_array($cleared, $headers, true)
         && $me($renewed["accessToken"]) === 401 ? 0 : 1);
-'
-# Seed one application row to prove the second startup preserves migrated data.
-compose exec -T backend php -r '
-    require "vendor/autoload.php";
-    $pdo = (require "phinx.php")["environments"]["production"]["connection"];
-    $statement = $pdo->prepare("INSERT INTO books
-        (id, title, author_family_name, publication_year, created_at, updated_at)
-        VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))");
-    $statement->execute([Ramsey\Uuid\Uuid::uuid7()->toString(), "Persistence", "Test", 2026]);
-'
+' < examples/books.json
 before=$(compose exec -T mariadb stat -c '%i:%W' /var/lib/mysql/ibdata1)
 compose down
 unset INITIAL_ADMIN_PASSWORD
@@ -144,6 +262,16 @@ compose exec -T backend vendor/bin/phinx status
 compose exec -T backend php -r '
     require "vendor/autoload.php";
     $pdo = (require "phinx.php")["environments"]["production"]["connection"];
-    exit($pdo->query("SELECT title FROM books")->fetchColumn() === "Persistence" ? 0 : 1);
-'
+    $expected = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR)["books"];
+    $titles = array_column($expected, "title");
+    $titles[] = "Edited book";
+    for ($i = 1; $i <= 1000; ++$i) {
+        $titles[] = "Batch $i";
+    }
+    $stored = $pdo->query("SELECT title FROM books")->fetchAll(PDO::FETCH_COLUMN);
+    sort($titles);
+    sort($stored);
+    $statistics = json_decode(file_get_contents("http://127.0.0.1/api/statistics"), true, flags: JSON_THROW_ON_ERROR);
+    exit($stored === $titles && $statistics === ["totalBooks" => count($titles)] ? 0 : 1);
+' < examples/books.json
 echo "Compose smoke test passed. Retained volume: ${project}_database"
