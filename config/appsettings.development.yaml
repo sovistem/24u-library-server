@@ -4,7 +4,7 @@ app:
 auth:
   csrf:
     trustedOrigins:
-      - "http://localhost:5173"
+      - "http://localhost:10000"
       - "http://localhost:8080"
 
   cookies:
@@ -22,4 +22,4 @@ cors:
   enabled: true
 
   allowedOrigins:
-    - "http://localhost:5173"
+    - "http://localhost:10000"

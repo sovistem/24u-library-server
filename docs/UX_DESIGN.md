@@ -26,4 +26,12 @@ Mobile-first, globální SCSS mapa `xs:0px, sm:576px, md:768px, lg:992px, xl:120
 Globální `v-breakpoint` přidá právě jednu `bp-xs` až `bp-xxl`, odstraní pouze vlastní předchozí třídu, zachová ostatní; reaktivní watch/subscription ukončit při unmount, nepoužívat na každé komponentě. Testy hraničních hodnot, opakovaný mount/unmount, resize a mobile drawer. Návrh souborů `styles/abstracts/_breakpoints.scss`, `stores/layout.store.ts`, `directives/breakpoint.directive.ts`, `types/breakpoint.ts`, `layouts/AppLayout.vue`. Mobile: stack toolbar, čitelný seznam (adaptivní řádky nebo scroll dle skutečného návrhu), dostupné akce; desktop tabulka.
 
 ## Komponenty a testování
-Navržené BookTable, BookSearch, BookDrawer, BookDetail, BookForm, BookRating, ImportResult, EmptyState; nevytvářet předem prázdné abstrakce. Pinia auth/layout, ostatní lokální stav dle potřeby; Axios API client a error mapping. Storybook P2 pro vlastní složené komponenty (rating null/half/max, form create/edit/errors, detail loading/not found, import result, empty state); pouze dev, ne runtime. Vitest/Playwright dle kapacity; ručně ověřit klávesnici, mobil, deep link, reload, search race, tisk, login/logout a dvě záložky.
+Navržené BookTable, BookSearch, BookDrawer, BookDetail, BookForm, BookRating, ImportResult, EmptyState; nevytvářet předem prázdné abstrakce. Pinia setup stores pro Dashboard, Books, auth a layout, lokální stav komponent dle potřeby; Axios API client a error mapping. Storybook P2 pro vlastní složené komponenty (rating null/half/max, form create/edit/errors, detail loading/not found, import result, empty state); pouze dev, ne runtime. Vitest/Playwright dle kapacity; ručně ověřit klávesnici, mobil, deep link, reload, search race, tisk, login/logout a dvě záložky.
+
+## Organizace klienta (D-40)
+
+Vue Composition API, bez členění na moduly. Dashboard a Books mají každý svůj setup store pro načítání a orchestraci. Detail používá Books, URL řídí id a query. Lokální rozpracovaný formulář patří komponentě. Načítání vyčlenit do composable při skutečném opakování. Všechny stránky načítat dynamicky. Cesty definovat jednou, používat typované cíle pro odkazy i programovou navigaci.
+
+Společné Api v src/api, jedna metoda v src/api/services na endpoint. Valibot schéma určuje DTO přes InferOutput. LocalData drží DeepPartial<InferInput> pro neúplný formulář a vrací chyby polí nebo validovaný výstup. Statické texty včetně validace přes i18n. TS soubory kebab-case.type.ts, např. books.service.ts a environment.enum.ts.
+
+Společný SCSS soubor definuje primární barvu, sekundární pro hover a terciární pro aktivní stisk. Odstíny odvodit z primární barvy, sdílet s motivem PrimeVue a ověřit kontrast i samostatný focus.

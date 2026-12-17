@@ -16,7 +16,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 final class CorsMiddlewareTest extends TestCase
 {
-    private const string ORIGIN = 'http://localhost:5173';
+    private const string ORIGIN = 'http://localhost:10000';
 
     private function app(bool $credentials = true): App
     {
@@ -89,7 +89,7 @@ final class CorsMiddlewareTest extends TestCase
     {
         $app = $this->app();
         $request = (new ServerRequestFactory())->createServerRequest('GET', '/api/health');
-        foreach ([null, 'null', 'https://localhost:5173', 'http://localhost.example:5173'] as $origin) {
+        foreach ([null, 'null', 'https://localhost:10000', 'http://localhost.example:10000'] as $origin) {
             $response = $app->handle($origin === null ? $request : $request->withHeader('Origin', $origin));
             self::assertSame(200, $response->getStatusCode());
             self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));

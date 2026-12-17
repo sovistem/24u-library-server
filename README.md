@@ -8,7 +8,7 @@ Open the backend repository in PhpStorm and start Docker with Compose v2. In the
 
 | Goal | Command | What runs locally |
 |---|---|---|
-| Edit PHP and run tests in PhpStorm | `sh setup.sh --ide` | PHP and PHPUnit on the host, MariaDB in Docker |
+| Edit PHP and run tests in IDE | `sh setup.sh --ide` | PHP and PHPUnit on the host, MariaDB in Docker |
 | Try the API without installing PHP | `sh setup.sh` | Apache, PHP and MariaDB in Docker |
 
 On a fresh checkout, let [setup.sh](setup.sh) create `.env`. Choose and confirm a password for the default account `admin`. The prompt hides input and keeps the password out of the generated file. Save it in your password manager. Use the same command on subsequent starts.
@@ -43,7 +43,7 @@ For repeat runs, create a **Shell Script** run configuration in PhpStorm.
 
 Use the terminal for interactive password entry. For a separate PHP debug configuration, stop the script's PHP server with Ctrl+C, leave MariaDB running and set `DB_HOST=127.0.0.1` and `DB_PORT` to the printed database port. Check the port again after recreating MariaDB.
 
-Stop the local server with Ctrl+C. Run `docker compose down` to stop MariaDB before switching modes. The named database volume survives. To select a different local HTTP port, run `BACKEND_PORT=8081 sh setup.sh --ide`. Development trusts localhost ports 8080 and 5173 for browser authentication by default.
+Stop the local server with Ctrl+C. Run `docker compose down` to stop MariaDB before switching modes. The named database volume survives. To select a different local HTTP port, run `BACKEND_PORT=8081 sh setup.sh --ide`. Development trusts localhost ports 8080 and 10000 for browser authentication by default.
 
 ### Run the backend entirely in Docker
 
@@ -143,7 +143,7 @@ A disallowed method returns 405 with `METHOD_NOT_ALLOWED` and an `Allow` header.
 
 ### CORS
 
-Development allows credentialed requests from `http://localhost:5173`. If Vite uses another port, update `cors.allowedOrigins` and `auth.csrf.trustedOrigins` in `config/appsettings.development.yaml`. Use the exact scheme, host and port without a trailing slash. Production and testing disable CORS by default.
+Development allows credentialed requests from `http://localhost:10000`. If Vite uses another port, update `cors.allowedOrigins` and `auth.csrf.trustedOrigins` in `config/appsettings.development.yaml`. Use the exact scheme, host and port without a trailing slash. Production and testing disable CORS by default.
 
 The middleware answers preflight requests with 204 before routing. Only approved origins, methods and request headers receive permission. A denied preflight has no CORS permission headers. Ordinary requests still reach the application. Allowed origins can read `X-Request-ID`, `Retry-After` and `Location` when present. CORS controls browser access to responses. Authentication and CSRF checks are separate. The CSRF middleware checks the trusted origin and protection header on login, refresh and logout.
 
@@ -271,11 +271,11 @@ For a separate end-to-end check run `sh tests/Docker/compose.sh` with Docker Com
 
 ## Administrator login
 
-Apply migrations and initialize the administrator before sending `POST /api/auth/login`. Compose runs both steps on startup. Send JSON with string fields `username` and `password`, `Content-Type: application/json` and `X-CSRF-Protection: 1`. The browser supplies the origin. Development trusts `http://localhost:5173` and `http://localhost:8080`. Use the same hostname for the frontend and API and enable credentials in the HTTP client. The development Swagger UI at `http://localhost:8080/api/swagger` includes the login operation. Use only disposable test credentials in interactive documentation.
+Apply migrations and initialize the administrator before sending `POST /api/auth/login`. Compose runs both steps on startup. Send JSON with string fields `username` and `password`, `Content-Type: application/json` and `X-CSRF-Protection: 1`. The browser supplies the origin. Development trusts `http://localhost:10000` and `http://localhost:8080`. Use the same hostname for the frontend and API and enable credentials in the HTTP client. The development Swagger UI at `http://localhost:8080/api/swagger` includes the login operation. Use only disposable test credentials in interactive documentation.
 
 Production rejects login until you configure the exact HTTPS browser origin in `AUTH_TRUSTED_ORIGIN` or `auth.csrf.trustedOrigins`. A missing Origin permits a matching Referer as fallback. An untrusted or null Origin always fails. CORS can stay disabled for a same-origin deployment.
 
-A successful response contains `accessToken` and `expiresIn` in whole seconds. Keep the access token in memory. The host-only refresh cookie uses HttpOnly, SameSite=Lax, Path=/api/auth and Secure outside local HTTP development. Avoid logging bodies or cookies. A new successful login replaces the previous session identified by the cookie.
+A successful response contains `accessToken` and `expiresIn` in whole seconds. The demo client plans to cache only the access token and its expiry in localStorage (D-39). Same-origin scripts can read it, so XSS can expose the token. The host-only refresh cookie uses HttpOnly, SameSite=Lax, Path=/api/auth and Secure outside local HTTP development. Avoid logging bodies or cookies. A new successful login replaces the previous session identified by the cookie.
 
 Five unsuccessful or pending checks per peer IP are allowed in a rolling 60-second window. A sixth returns HTTP 429 with `Retry-After`. The application uses REMOTE_ADDR and ignores forwarded IP headers. Behind a proxy, clients may share the same budget. An unavailable limiter returns HTTP 503. Successful login removes only its own reservation. Expired attempts are ignored immediately and deleted in batches of up to 100 on subsequent attempts.
 
@@ -339,7 +339,7 @@ The Compose check sends a valid 5 MiB file with 1,000 distinct books and verifie
 
 ## Refreshing a session
 
-Send `POST /api/auth/refresh` with `X-CSRF-Protection: 1` from a trusted origin. The browser sends the HttpOnly refresh cookie. Include credentials in cross-origin development requests. No request body or Bearer header is required. On HTTP 200, replace the in-memory access token using `accessToken` and `expiresIn`. The browser receives a new refresh cookie with the remaining session lifetime. The previous access token stops working immediately.
+Send `POST /api/auth/refresh` with `X-CSRF-Protection: 1` from a trusted origin. The browser sends the HttpOnly refresh cookie. Include credentials in cross-origin development requests. No request body or Bearer header is required. On HTTP 200, replace the cached access token and expiry using `accessToken` and `expiresIn`. The browser receives a new refresh cookie with the remaining session lifetime. The previous access token stops working immediately.
 
 HTTP 403 indicates a failed CSRF check before rotation. HTTP 401 indicates a missing or unusable refresh credential. Replaying a consumed token revokes its active session, including the latest pair. Coordinate refresh across tabs. If the response is lost, require a new login and avoid automatic retries.
 
@@ -347,7 +347,7 @@ HTTP 403 indicates a failed CSRF check before rotation. HTTP 401 indicates a mis
 
 Send `POST /api/auth/logout` without a body from a trusted origin, with credentials enabled and `X-CSRF-Protection: 1`. The server uses the refresh cookie to identify the session. A Bearer access token can identify it only when the cookie is absent. Other devices remain signed in.
 
-HTTP 204 has an empty body and expires the refresh cookie with `Max-Age=0`, even on repeated logout. Clear the access token and user profile from memory in all tabs. If the cookie and Bearer identify different active sessions, HTTP 409 `AUTH_SESSION_CONFLICT` leaves both sessions and the cookie intact. HTTP 403 indicates a failed CSRF check before logout. A network failure leaves server-side logout unconfirmed.
+HTTP 204 has an empty body and expires the refresh cookie with `Max-Age=0`, even on repeated logout. Remove the cached access token and expiry and clear the in-memory identity in all tabs. If the cookie and Bearer identify different active sessions, HTTP 409 `AUTH_SESSION_CONFLICT` leaves both sessions and the cookie intact. HTTP 403 indicates a failed CSRF check before logout. A network failure leaves server-side logout unconfirmed.
 
 ## Authentication sessions
 

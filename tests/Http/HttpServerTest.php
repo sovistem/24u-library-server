@@ -94,7 +94,7 @@ final class HttpServerTest extends TestCase
     public function testDevelopmentCorsHealthAndProblemDetails(): void
     {
         $this->start('development');
-        $origin = 'http://localhost:5173';
+        $origin = 'http://localhost:10000';
         $headers = ["Origin: $origin", 'X-Request-ID: client'];
         [$preflight, $empty] = $this->request('OPTIONS', '/api/health', 204, [
             ...$headers,
@@ -123,7 +123,7 @@ final class HttpServerTest extends TestCase
     public function testDeleteBookPreflight(): void
     {
         $this->start('development');
-        $origin = 'http://localhost:5173';
+        $origin = 'http://localhost:10000';
         [$headers, $body] = $this->request('OPTIONS', '/api/books/' . Uuid::uuid7()->toString(), 204, [
             "Origin: $origin",
             'Access-Control-Request-Method: DELETE',
@@ -155,11 +155,11 @@ final class HttpServerTest extends TestCase
     public function testProductionDisablesCorsAndDocumentation(): void
     {
         $this->start('production');
-        [$health] = $this->request('GET', '/api/health', 200, ['Origin: http://localhost:5173']);
+        [$health] = $this->request('GET', '/api/health', 200, ['Origin: http://localhost:10000']);
         self::assertArrayNotHasKey('access-control-allow-origin', $health);
         self::assertTrue(Uuid::isValid($health['x-request-id']));
         foreach (['/api/swagger', '/api/openapi.json'] as $path) {
-            [$headers, $body] = $this->request('GET', $path, 404, ['Origin: http://localhost:5173']);
+            [$headers, $body] = $this->request('GET', $path, 404, ['Origin: http://localhost:10000']);
             self::assertArrayNotHasKey('access-control-allow-origin', $headers);
             self::assertSame('application/problem+json', $headers['content-type']);
             self::assertSame($headers['x-request-id'], json_decode($body, true, flags: JSON_THROW_ON_ERROR)['requestId']);
@@ -185,7 +185,7 @@ final class HttpServerTest extends TestCase
     public function testAuthPreflightAndMissingCsrf(): void
     {
         $this->start('development');
-        $origin = 'http://localhost:5173';
+        $origin = 'http://localhost:10000';
         foreach (['login', 'refresh', 'logout', 'me'] as $endpoint) {
             $method = $endpoint === 'me' ? 'GET' : 'POST';
             $headers = $endpoint === 'me' ? 'authorization' : 'content-type, x-csrf-protection';

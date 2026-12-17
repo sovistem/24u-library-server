@@ -508,6 +508,21 @@ final class ConfigurationLoaderTest extends TestCase
         $loader->loadAdmin();
     }
 
+    /** The IDE client needs both CORS and CSRF access while Swagger stays on the API origin. */
+    public function testDevelopmentClientOrigins(): void
+    {
+        $this->copyProjectSettings();
+        $config = (new ConfigurationLoader($this->root, [
+            'APP_ENV' => 'development',
+            'DB_NAME' => 'library_test',
+            'DB_USERNAME' => 'test_user',
+            'DB_PASSWORD' => 'synthetic',
+        ]))->load();
+        $client = 'http://localhost:10000';
+        self::assertSame([$client], $config->cors->allowedOrigins);
+        self::assertEqualsCanonicalizing([$client, 'http://localhost:8080'], $config->login->trustedOrigins);
+    }
+
     /** Production needs a configured trusted origin even when cross-origin access is disabled. */
     public function testProductionLoginOriginOverride(): void
     {

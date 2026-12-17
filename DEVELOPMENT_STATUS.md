@@ -2,6 +2,16 @@
 
 17. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
 
+## Souhrny na konci vývojových vln, 17. 12. 2026
+
+- AGENTS.md v části 2 nově vyžaduje souhrn změněných souborů po každé sekci a při uzavření vlny také závěrečný bodový seznam kroků s čísly, názvy a výsledky. Odložené a nedokončené kroky se označí samostatně.
+- `git diff --check` a `git diff --cached --check` prošly. Změna se týká jen pokynů a dokumentace, aplikační testy nebyly spuštěny. Pravidlo platí i pro další vlny.
+
+## Vývojový klient na localhost:10000, 17. 12. 2026
+
+- Vývojová konfigurace CORS a CSRF používá pro klienta `http://localhost:10000`. API a Swagger zůstávají na `http://localhost:8080`. Změna se týká pouze development. Aktualizovány README, DECISIONS, SECURITY a testy CORS, HTTP a konfigurace.
+- `vendor/bin/yaml-lint config` ověřil všechny 4 soubory. `composer test` prošlo (179 testů / 761 kontrol). Sandbox zakázal naslouchání na loopbacku, mimo něj `vendor/bin/phpunit tests/Http --fail-on-all-issues` prošlo (6 / 137). `git diff --check` prošlo. Klient v IDE nebyl spouštěn. Zbývá ověřit přihlášení z běžícího klienta. Při použití Docker image je potřeba backend znovu sestavit.
+
 ## README a kontrola před commitem, 17. 12. 2026
 
 - README obsahuje volbu režimu IDE/Docker, nastavení Shell Script v PhpStormu, kontrolu HTTP a DB po startu a seznam souborů pro předání. Opraven zastaralý stav implementace zápisů a importu. Žádné soubory nebyly odstraněny. Historický výklad docs/DOCKER_3_3.md je volitelný a README na něj stále odkazuje.

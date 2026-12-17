@@ -56,8 +56,8 @@ Import je povinný (P0). Export zůstává volitelný (P2) s potvrzeným formát
 - Jeden inicializovaný admin, žádná registrace, správa uživatelů, role, `can_manage_users`, `is_active`, OIDC ani externí identity. `users` a `user_credentials` jsou oddělené kvůli modulární hranici.
 - Argon2id (`password_hash` / `password_verify`), automatický salt uvnitř hashe, žádný pepper. Ověřit podporu v PHP a Dockeru. Rehash podle potřeby; konkrétní parametry ověřit.
 - Opaque tokeny generovat nezávisle pomocí `bin2hex(random_bytes(32))` (64 hex znaků; 256 bitů entropie); SHA-256 binární hash do DB, ne token samotný. Bez certifikátu, HMAC a digitálního podpisu.
-- Access token 15 min v paměti klienta, refresh v HttpOnly cookie, Secure pro HTTPS, SameSite=Lax. Autentizační relace max. 8 h od loginu, absolutní expirace bez prodlužování. Access nesmí překročit expiraci relace. Konfigurovatelné TTL, bezpečné limity validovat.
-- Každý login vytvoří novou relaci, současné relace povoleny. Při refreshi atomicky rotovat oba tokeny; access hash přepsat v relaci; spotřebované refresh hashe ponechat pro reuse detection. Při reuse aktivní relace revokovat celou relaci; logout pouze aktuální relaci. Kontrolovat stav relace při každém chráněném requestu. Viz SECURITY.md: BroadcastChannel pro události, Web Locks pro koordinaci. Detaily schváleny v I-01.
+- Access token 15 min v Pinia a localStorage dle D-39, refresh v HttpOnly cookie, Secure pro HTTPS, SameSite=Lax. Autentizační relace max. 8 h od loginu, absolutní expirace bez prodlužování. Access nesmí překročit expiraci relace. Konfigurovatelné TTL, bezpečné limity validovat.
+- Každý login vytvoří novou relaci, současné relace povoleny. Při refreshi atomicky rotovat oba tokeny; access hash přepsat v relaci; spotřebované refresh hashe ponechat pro reuse detection. Při reuse aktivní relace revokovat celou relaci; logout pouze aktuální relaci. Kontrolovat stav relace při každém chráněném requestu. Viz SECURITY.md: událost storage dle D-39, Web Locks pro koordinaci. Detaily schváleny v I-01.
 - Bez automatického úklidu/scheduleru. Expirace vždy vynucená nezávisle na fyzickém odstranění dat. Bez evidence IP/User-Agent/názvu zařízení v session modelu. Bez logování hesel, hashů, tokenů a cookies.
 - HTTPS v produkci. Parametrizované SQL, serverová autorizace, žádné detaily výjimek v produkci. CORS není CSRF ochrana. XSS: neinterpretovat anotaci jako HTML. 
 
@@ -71,7 +71,7 @@ Běžné YAML a `.env.example` do Git; `.env` a skutečné secrets mimo Git i bu
 
 Inicializace po migracích, mimo request: `initialization.admin.enabled`, username, givenNames/familyName; heslo v `INITIAL_ADMIN_PASSWORD`, nikdy v komentáři ani commitu. Vytvořit user a credentials v transakci, opakovaný start nepřepisuje heslo ani účet. Chybějící heslo při neexistujícím adminovi = srozumitelná chyba a stop startu. Po úspěšném založení lze secret odstranit a znovu vytvořit app kontejner. CLI `bin/initialize.php` je návrh názvu; ne tvrdit, že existuje. Přesná výchozí jména admina jsou návrh.
 
-CORS konfigurovat (enabled, allowedOrigins/methods/headers, exposedHeaders, allowCredentials, maxAge). Produkce stejný origin = vypnuto, development explicitní origin (např. localhost:5173, zatím příklad). Bez wildcard s credentials, OPTIONS před auth, CORS i pro chyby, Vary: Origin, případná CSRF hlavička v allowlistu. `X-Request-ID` exposed header podle potřeby. Secure cookie nevypínat mimo lokální HTTP vývoj.
+CORS konfigurovat (enabled, allowedOrigins/methods/headers, exposedHeaders, allowCredentials, maxAge). Produkce stejný origin = vypnuto, development explicitní origin `http://localhost:10000`. Bez wildcard s credentials, OPTIONS před auth, CORS i pro chyby, Vary: Origin, případná CSRF hlavička v allowlistu. `X-Request-ID` exposed header podle potřeby. Secure cookie nevypínat mimo lokální HTTP vývoj.
 
 ## 6. Validace, logování a API konvence
 
@@ -116,13 +116,13 @@ Statické cesty import/export nesmějí kolidovat s UUID route. Žádné /api/us
 | D-32 | Storybook pro vlastní složené komponenty | P2 bonus, neblokuje zadání |
 | D-33 | Codex: společné docs v backendu, vlastní AGENTS/README/DEVELOPMENT_STATUS v každém repo | Potvrzeno |
 | D-34 | Idempotency-Key pro POST books | Návrh odložit; UNIQUE + blokace double submit, žádný blind retry |
-| D-35 | Bezpečnost: refresh HttpOnly cookie, access v paměti, obecná chyba loginu, rate limiting, bez citlivých logů | Potvrzeno; detail koordinace a úložiště limiteru viz SECURITY.md |
+| D-35 | Bezpečnost: refresh HttpOnly cookie, access dle D-39, obecná chyba loginu, rate limiting, bez citlivých logů | Potvrzeno; detail koordinace a úložiště limiteru viz SECURITY.md |
 
 Zadavatel 15. 12. potvrdil framework, TypeScript, vlastní JSON formát, admin hodnocení a Docker jako způsob nasazení. Tato odpověď neznamená schválení všech našich bonusů zadavatelem.
 
 ## D-36 – I-01 schválena 17. 12. 2026
 
-Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervací na IP za 60 s), CSRF hlavička a kontrola původu, host-only refresh cookie s Lax, single-flight + Web Locks + BroadcastChannel s lokálním fallbackem, bez opakování ztraceného refreshe, nahrazení původní relace při loginu a idempotentní logout s 409 při konfliktu. Schválení neznačí dokončenou implementaci.
+Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervací na IP za 60 s), CSRF hlavička a kontrola původu, host-only refresh cookie s Lax, single-flight + Web Locks + událost storage (D-39) s lokálním fallbackem, bez opakování ztraceného refreshe, nahrazení původní relace při loginu a idempotentní logout s 409 při konfliktu. Schválení neznačí dokončenou implementaci.
 
 ## D-37 – I-03 uzavřena 17. 12. 2026
 
@@ -138,3 +138,15 @@ Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervac�
 ## D-38 – statistiky a domovská stránka, 17. 12. 2026
 
 **Potvrzeno.** Krok 6.11 (P2) přidal veřejný `GET /api/statistics` s polem `totalBooks` pro počet všech knih bez ohledu na filtr a stránku katalogu. Dynamické statistiky jsou oddělené od konfigurace v D-28. Statistický panel bude na domovské stránce `/` s odkazem na veřejný katalog `/books`. V první verzi zobrazí pouze celkový počet knih.
+
+## D-39 – autentizace demonstračního klienta, 17. 12. 2026
+
+Potvrzeno. Upravuje klientskou část D-35 a D-36. Pinia a jeden záznam localStorage obsahující pouze access token a jeho absolutní expiraci, synchronizace přes storage, Web Locks a single-flight. Refresh výhradně v HttpOnly cookie. Kompromis a scénáře viz SECURITY.md. Kontrakt serveru ani retence se nemění.
+
+## D-40 – organizace klienta, 17. 12. 2026
+
+Potvrzeno. Plochá struktura bez modulů, Vue Composition API a Pinia setup stores. Jeden store na view, společné služby v src/api/services, Valibot DTO a LocalData pro formuláře. Typované navigační cíle a lazy routy, statické texty přes vue-i18n. Podrobnosti viz UX_DESIGN.md a plán klienta v docs/DEVELOPMENT_STATUS.md jeho repozitáře.
+
+## D-41 – veřejná konfigurace klienta, 17. 12. 2026
+
+Potvrzeno. Klient načte public/config.js před vstupním modulem a zpracuje window.config přes Valibot v src/externalconfig.ts (F-10). Nasazení umožní výměnu /config.js bez nového sestavení a načtení aktuální verze po obnovení stránky. Soubor je veřejný spustitelný JavaScript bez tajných údajů, zapisovatelný pouze správcem nasazení. Konfigurace serveru dle D-20 a D-23 zůstává oddělená.

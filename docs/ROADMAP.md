@@ -99,3 +99,7 @@ Export JSON přes GET /api/books/export zůstává volitelný P2. Přenos a limi
 ## 6. Rizika
 
 Krátký termín, nový FileMaker, kompatibilita PHP 8.6 a balíčků, složitost refresh souběhů a Dockeru. Pokud hrozí nesplnění, okamžitě informovat uživatele a zmenšit rozsah nepovinných funkcí. Neprohlašovat testy nebo deployment za dokončené bez důkazu.
+
+## Aktualizace frontendu 17. 12. 2026
+
+FileMaker je podle vlastníka dokončen. Pro frontend platí D-39 a D-40. Podrobný plán jedenácti vln a jejich aktuální stav vede klient v [DEVELOPMENT_STATUS.md](../../24u-library-client/docs/DEVELOPMENT_STATUS.md) při sourozeneckém checkoutu. Zbývá společný build a ověření instalace.

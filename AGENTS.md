@@ -18,6 +18,7 @@ Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs
 3. Přidej/aktualizuj relevantní testy a dokumentaci. Ověř lint, testy, migrace, případně audit a skutečný endpoint. Uveď přesné příkazy a výsledky; pokud nelze spustit, přiznej to.
 4. Zkontroluj diff, secrets, nechtěné soubory a regresi. Předlož shrnutí změn, důvody, otevřené body a návrh commit message. Commit/push pouze na výslovný pokyn nebo podle předem schváleného workflow; žádný force push, reset --hard či destruktivní mazání bez souhlasu.
 5. Vysvětli nový PHP koncept krátce s analogií C#/ASP.NET Core. Majitel musí být schopen změny obhájit.
+6. Po každé sekci uveď změněné soubory a stručně vysvětli změny. Při uzavření každé vlny přidej na konec odpovědi uživateli také bodový seznam všech kroků dané vlny v pořadí podle plánu. U každého kroku uveď číslo, krátký název a výsledek. Odložené nebo nedokončené kroky výslovně označ.
 
 ## 3. Backend pravidla
 
@@ -31,7 +32,7 @@ Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs
 
 - Pouze MariaDB/Phinx, žádná ruční změna schématu mimo migrace. UUID v7; konkrétní mapping ověřit. Parametrizované SQL; dynamické sloupce/řazení pouze allowlist. FK, unique a transakce podle DATA_MODEL.md. Duplicitní knihy musí odmítnout DB i při souběhu.
 - Hash hesel Argon2id, automatický salt, bez pepperu. Výchozí admin pouze při startu po migracích; idempotentně a atomicky, ne přepis hesla. Heslo z runtime secretu.
-- Opaque access/refresh: nezávislé random_bytes(32), hex pro klienta, binární SHA-256 v DB. Access v paměti, refresh HttpOnly cookie, Secure mimo lokální HTTP; absolutní relace 8 h, access max 15 min i konec relace. Revokace a rotace dle modelu. Neimplementuj souběh refreshů/CSRF/rate limiting svévolně; nejprve použij schválený security kontrakt. Reuse revokace se musí skutečně commitnout.
+- Opaque access/refresh: nezávislé random_bytes(32), hex pro klienta, binární SHA-256 v DB. Access dle D-39, refresh HttpOnly cookie, Secure mimo lokální HTTP; absolutní relace 8 h, access max 15 min i konec relace. Revokace a rotace dle modelu. Neimplementuj souběh refreshů/CSRF/rate limiting svévolně; nejprve použij schválený security kontrakt. Reuse revokace se musí skutečně commitnout.
 - Backend vynucuje autentizaci všech zápisů. CORS jen explicitní origins, bez wildcard s credentials, preflight před auth, hlavičky i u chyb. CSRF řešit samostatně. Anotace plain text, bez HTML. Žádné tajné hodnoty v URL, logu, Git nebo Docker image.
 - Netestuj proti produkční DB ani proti neizolovaným účtům. Neprováděj destruktivní migrace na skutečných datech bez souhlasu.
 
@@ -39,7 +40,7 @@ Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs
 
 - Vue 3, TypeScript, Vite, PrimeVue, SCSS, Vue Router, Pinia, Axios, vue-i18n. Nezaváděj další UI framework ani nepřepisuj stack.
 - Jeden veřejný katalog, login modal, admin akce podmíněně, route-driven overlay Drawer, smart search a serverové stránkování. Srozumitelné loading/empty/error stavy, validace s konkrétní chybou, potvrzení destruktivních akcí. Přístupnost: popisky, klávesnice, focus, kontrast, sémantické HTML. Print CSS bez navigace/admin ovládání.
-- Access token pouze v paměti; refresh cookie obsluhuje server. Ne localStorage/sessionStorage pro auth tokeny. Souběžné refresh požadavky koordinovat dle SECURITY.md. 401/403 nezaměňovat. Žádný nekonečný retry. Backend je zdroj pravdy pro validaci a oprávnění.
+- D-39 povoluje v localStorage jen access token a expiraci. Refresh jen v HttpOnly cookie. Organizace klienta dle D-40. Souběžné refresh požadavky koordinovat dle SECURITY.md. 401/403 nezaměňovat. Žádný nekonečný retry. Backend je zdroj pravdy pro validaci a oprávnění.
 - Renderovat uživatelský text bezpečně, ne raw HTML. Nezobrazovat stack trace ani interní secrets. `X-Request-ID` lze použít pro dohledání chyby.
 
 ## 6. Docker, CI a testování
