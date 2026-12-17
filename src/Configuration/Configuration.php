@@ -7,6 +7,7 @@ use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
 use Library\Configuration\Options\LoggingOptions;
+use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
 use Library\Configuration\Options\TokenOptions;
 
@@ -21,7 +22,8 @@ final readonly class Configuration
         public TokenOptions $tokens,
         public SwaggerOptions $swagger,
         public LoggingOptions $logging,
-        public CorsOptions $cors
+        public CorsOptions $cors,
+        public LoginOptions $login
     ) {
         if ($environment === Environment::Production && $app->debug) {
             throw new ConfigurationException('app.debug must be false in production.');

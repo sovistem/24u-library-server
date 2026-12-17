@@ -17,18 +17,23 @@ services:
 
   backend:
     build: .
-    # Stop on migration failure and let Apache receive container signals directly.
+    # Stop on migration or initialization failure and let Apache receive container signals directly.
     command:
       - sh
       - -ec
       - |
         vendor/bin/phinx migrate -e "$${APP_ENV}" --no-interaction
+        php bin/initialize.php
+        unset INITIAL_ADMIN_PASSWORD
         exec apache2-foreground
     depends_on:
       mariadb:
         condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-production}
+      AUTH_TRUSTED_ORIGIN: ${AUTH_TRUSTED_ORIGIN:-}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
       DB_HOST: mariadb
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:?DB_NAME is required}

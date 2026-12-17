@@ -42,7 +42,8 @@ final class ApplicationFactoryTest extends TestCase
             $defaults->tokens,
             $defaults->swagger,
             new LoggingOptions('library', 'critical', 'stderr', 'json', dirname(__DIR__, 3)),
-            $defaults->cors
+            $defaults->cors,
+            $defaults->login
         );
         $app = ApplicationFactory::fromConfiguration($configuration);
         $app->get('/failure', function (): never {

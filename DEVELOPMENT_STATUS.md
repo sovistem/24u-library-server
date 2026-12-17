@@ -2,6 +2,73 @@
 
 17. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
 
+## Krok 5.8 – souhrnná kontrola autentizace, 17. 12. 2026
+
+- `public/index.php` a `src/Http/CorsMiddleware.php` přidávají no-store při selhání bootstrapu a auth preflightu. HttpServerTest před opravou reprodukoval obě chyby. LoginTest kontroluje aplikační logy a úklid 101 expirovaných pokusů ve dvou dávkách. LogoutTest ověřuje odhlášení po ztrátě odpovědi při rotaci. Aktualizovány SECURITY, OPEN_QUESTIONS a ROADMAP. Bez změny schématu, závislostí či frontendu.
+- `composer validate` prošel s upozorněním na chybějící licenci. `composer audit --locked` bez bezpečnostních hlášení. `composer test` 139 testů / 491 kontrol. `vendor/bin/phpunit tests/Http && sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` prošlo, HTTP 5 / 128, integrace 46 / 547, celkem 190 / 1166. MariaDB na tmpfs, migrate → rollback → migrate. Apache ověřil login → me → refresh → me → logout → me 401 a opakovaný start. Testovací volume library-test-3c2021e517_database ponecháno. Síť, lokální porty, Docker a Chrome vyžadovaly spuštění mimo sandbox.
+- Chrome přes chrome-devtools-cli v izolovaném kontextu, dočasný Compose s `--env-file /dev/null`, tmpfs, development a náhodným loopback portem. Přímá volání ve dvou záložkách, login 200, HttpOnly cookie skrytá před JS, refresh a me 200, reload a refresh 200, logout 204 a refresh 401. Testovací záložky zavřeny, kontejnery a sítě odstraněny přes `compose down`. Neověřena fyzická přítomnost cookie po logoutu, HTTPS proxy a koordinace klienta při souběhu.
+- `find bin public src database/migrations tests -name '*.php' -print0 | xargs -0 -n 1 php -l` 83 souborů bez chyb. `sh -n tests/Docker/compose.sh && sh -n tests/Docker/migrations.sh`, `git diff --check` a `git diff --cached --check` prošly. Další krok 6.1 – společná validace knih pro chráněné zápisy.
+
+## Krok 5.7 – POST /api/auth/logout, 17. 12. 2026
+
+- Routes a LogoutController s CsrfMiddleware a SessionService. BearerToken sdílí čtení volitelné hlavičky s AuthenticationMiddleware. TokenResponse sjednocuje vydání a smazání cookie. HttpErrorHandler vrací při konfliktu 409 AUTH_SESSION_CONFLICT. README, API_DESIGN a SECURITY aktualizovány. Bez změny DB schématu a závislostí.
+- OpenApiDocumentGeneratorTest, LogoutTest a tests/Docker/compose.sh. `composer test` prošel (139 testů / 491 kontrol). Po odmítnutí přístupu k Dockeru v sandboxu mimo sandbox `sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` prošlo. Izolovaná MariaDB na tmpfs, migrate → rollback → migrate, 43 integračních testů / 519 kontrol. Ověřen opakovaný logout, zachování druhé relace, Bearer při chybějící cookie a 403/409 beze změny. Apache login → me → refresh → me → logout 204 s Max-Age=0 → me 401. Kontejnery a sítě odstraněny, volume library-test-2241874b24_database ponecháno. Skutečná DB a .env beze změny.
+- `find src tests -name '*.php' -print0 | xargs -0 -n 1 php -l` 75 souborů bez chyb. `sh -n tests/Docker/compose.sh`, `git diff --check` a `git diff --cached --check` prošly. Smazání cookie v prohlížeči, koordinace záložek a HTTPS proxy neověřeny. Další krok 5.8 souhrnné bezpečnostní testy autentizace.
+
+## Krok 5.6 – POST /api/auth/refresh, 17. 12. 2026
+
+- Routes a RefreshController využívají CsrfMiddleware a SessionService. LoginController i refresh sdílejí TokenResponse a společné OpenAPI schéma. OpenApiDocumentGenerator načítá název cookie z LoginOptions. README, API_DESIGN a SECURITY aktualizovány. Bez změny schématu nebo závislostí.
+- OpenApiDocumentGeneratorTest, RefreshTest a tests/Docker/compose.sh. `composer test` prošel (138 testů / 485 kontrol). Po odmítnutí přístupu k Dockeru v sandboxu mimo sandbox `sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` prošlo. Izolovaná MariaDB na tmpfs, migrate → rollback → migrate, 40 integračních testů / 454 kontrol. Ověřená expirace, reuse s revokací, odmítnutí CSRF bez spotřeby tokenu. Apache login → me → refresh → me se starým access 401 a novým 200. Kontejnery a sítě odstraněny, volume library-test-397ae9f5b1_database ponecháno. Skutečný .env a databáze projektu beze změny.
+- `find src tests -name '*.php' -print0 | xargs -0 -n 1 php -l` 72 souborů bez chyb. `sh -n tests/Docker/compose.sh`, `git diff --check` a `git diff --cached --check` prošly. Cookie v prohlížeči, koordinace záložek a HTTPS proxy neověřeny. Další krok 5.7 POST /api/auth/logout.
+
+## Krok 5.5 – autentizační middleware a GET /api/auth/me, 17. 12. 2026
+
+- AuthenticationMiddleware používá SessionService a předává ID atributem PSR-7. BearerAuthenticationException a HttpErrorHandler vracejí 401 UNAUTHORIZED s WWW-Authenticate. Routes, MeController a AdminRepository poskytují čtyři profilová pole, no-store a OpenAPI bearerAuth. README, API_DESIGN a SECURITY aktualizovány. Bez změn schématu a závislostí.
+- CurrentUserTest, OpenApiDocumentGeneratorTest a tests/Docker/compose.sh. `composer test` prošel (137 testů / 477 kontrol). Po odmítnutí přístupu k Dockeru v sandboxu mimo sandbox `sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` prošlo. Izolovaná MariaDB na tmpfs, migrate → rollback → migrate, 36 integračních testů / 371 kontrol. Přes Apache úspěšně POST login → GET me s Bearer tokenem. Testovací kontejnery a sítě odstraněny, volume library-test-1fa9c77c78_database ponecháno. Skutečný .env a databáze projektu beze změny.
+- `find src tests -name '*.php' -print0 | xargs -0 -n 1 php -l` 69 souborů bez chyb. `sh -n tests/Docker/compose.sh`, `git diff --check` a `git diff --cached --check` prošly. Neověřen prohlížeč ani nasazení za HTTPS proxy. Bez blokérů. Další krok 5.6 POST /api/auth/refresh.
+
+## Krok 5.4 – přihlášení, rate limiting a CSRF, 17. 12. 2026
+
+- POST /api/auth/login a OpenAPI, LoginController, LoginInput, LoginService, CsrfMiddleware, LoginOptions a DI. AdminRepository ověřovací údaje a rehash, SessionService odstranění vlastní rezervace ve stejné transakci jako session, TokenPair zbývající čas. LoginAttemptRepository a LoginLimitException, šestá Phinx migrace login_attempts. HttpErrorHandler vrací Problem Details, Retry-After a no-store. Konfigurace YAML, .env.example, compose.yaml, README, API_DESIGN, SECURITY a DATA_MODEL. Produkční AUTH_TRUSTED_ORIGIN vyžaduje HTTPS, bez konfigurace je login uzavřený. Limiter čte REMOTE_ADDR, bez trusted proxy.
+- Po přerušení zkontrolován pracovní strom a zopakována sada. `composer test` 136 testů / 472 kontrol. Po zamítnutí přístupu k portům a Dockeru v sandboxu mimo sandbox `vendor/bin/phpunit tests/Http && sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` prošlo. HTTP 5 testů / 83 kontrol. Izolovaná MariaDB na tmpfs, migrate → rollback → migrate, 33 integračních testů / 299 kontrol. Souběžně pět 401 a jedna 429, 503 při nedostupném zámku, rollback při chybě zápisu relace. Compose ověřil skutečný POST přes Apache s produkční konfigurací a syntetickým originem, HTTP 200 a atributy cookie, restart bez secretu. Sítě a kontejnery odstraněny, testovací volume library-test-a7337fafb4_database ponecháno. Skutečný .env a databáze projektu beze změny.
+- `find bin src database/migrations tests -name '*.php' -print0 | xargs -0 -n 1 php -l` 72 souborů bez chyb. `sh -n tests/Docker/migrations.sh && sh -n tests/Docker/compose.sh && git diff --check && git diff --cached --check` prošlo. Neověřen skutečný HTTPS provoz, cookie v prohlížeči a nasazení za proxy. Další krok 5.5 Bearer middleware a GET /api/auth/me.
+
+## Krok 5.3 – tokeny a relace, 17. 12. 2026
+
+- Všech šest bodů I-01 schváleno majitelem a uzavřeno jako D-36. Aktualizovány SECURITY, DECISIONS, OPEN_QUESTIONS, API_DESIGN, DATA_MODEL a README. Tabulka login_attempts je v návrhu modelu schválená pro krok 5.4, zatím bez migrace.
+- Nové src/Auth/TokenPair.php, SessionRepository.php a SessionService.php. Vydání nezávislých tokenů, binární SHA-256, kontrola access, atomická náhrada relace, rotace s původním koncem, commit revokace při reuse a logout včetně konfliktu. MariaDB jako UTC hodiny. Bez nových závislostí či změn schématu.
+- TokenPairTest, SessionServiceTest a tests/Support/refreshSession.php. `composer test` prošel (130 testů / 458 kontrol). `sh tests/Docker/migrations.sh mariadb:11.8` po zamítnutí Dockeru v sandboxu běžel mimo sandbox na dočasné MariaDB 11.8.10. První souběh selhal na výjimce v zamykacím dotazu. Po oddělení vyhledání ID od zámků prošlo 26 testů / 142 kontrol, po doplnění simulace selhání posledního INSERT finálně 27 / 148 včetně souběhu. Migrace, rollback, nové migrate a paralelní CLI inicializace prošly. Testovací kontejnery a sítě odstraněny.
+- `find src/Auth tests/Unit/Auth tests/Integration/SessionServiceTest.php tests/Support/refreshSession.php -name '*.php' -exec php -l {} \;` (6 souborů), `git diff --check` a `git diff --cached --check` bez chyb. API autentizace, cookies, CSRF a prohlížeč nejsou v této sekci implementovány ani testovány. Dále 5.4 přihlášení včetně limiteru a ochrany CSRF.
+
+## Krok 5.2 – návrh bezpečnostního kontraktu, 17. 12. 2026
+
+- V docs/SECURITY.md šest bodů I-01 k rozhodnutí a plán testů. I-01 zůstává otevřená, zejména pomocná tabulka, limit a řešení konfliktů. Kód, konfigurace, API a DB v tomto kroku beze změny. Dev CORS zatím nevystavuje Retry-After, CSRF potřebuje důvěryhodné originy i při vypnutém CORS.
+- `git diff --check` a `git diff --cached --check` bez chyb. Pouze návrh, bez nového běhu PHPUnit, migrací nebo prohlížeče. Po potvrzení sjednotit DECISIONS, OPEN_QUESTIONS, API_DESIGN, SECURITY a DATA_MODEL. Poté sekce 5.3 tokeny a relace.
+
+## Krok 5.1 – inicializace správce, 17. 12. 2026
+
+- CLI bin/initialize.php, AdminInitializer, AdminRepository, AdminOptions a ConfigurationLoader. YAML, .env.example, Dockerfile, .dockerignore, Compose a README. Po Phinx před Apache, UUID v7, Argon2id, MariaDB GET_LOCK podle databáze, oba zápisy v jedné transakci. Bez migrací navíc. Existující účet neměníme. Pracovní volba I-11 je admin / Library Admin. Jiný username, více účtů či chybějící credential zastaví inicializaci. Reset hesla není součástí CLI.
+- ConfigurationLoaderTest a AdminInitializerTest. `composer test` 128 testů / 449 kontrol. `sh tests/Docker/migrations.sh mariadb:11.8 && sh tests/Docker/compose.sh` po zamítnutí přístupu k Dockeru v sandboxu prošly mimo sandbox. Migrované tmpfs, rollback migrací a nové migrate, 21 testů / 98 kontrol včetně simulovaného selhání druhého zápisu. Dva souběžné CLI procesy vytvořily jediný účet. Compose ověřil chybu CLI bez prvního hesla, start s heslem, ověření hashe, HTTP health a nový start bez secretu se zachováním účtu i knihy. Kontejnery a sítě odstraněny, volume library-test-3dbfaf95eb_database ponecháno.
+- `find bin src tests -name '*.php' -exec php -l {} \;`, `sh -n tests/Docker/migrations.sh && sh -n tests/Docker/compose.sh`, `git diff --check` a `git diff --cached --check` bez chyb. Skutečný .env a projektová DB beze změny. AMD64 a přihlášení neověřeny. Další krok před auth je dořešit I-01 v SECURITY a OPEN_QUESTIONS. Správa knih až po autentizaci.
+
+## Krok 4.3 – data pro tisk, 17. 12. 2026
+
+- Routes, CatalogController a CatalogRepository pro veřejný GET /api/books/print. Sdílený filtr, řazení a mapování, bez COUNT, LIMIT a OFFSET. Případné page a pageSize se ignorují. README a API_DESIGN aktualizovány.
+- CatalogTest ověřil shodu 101 výsledků se dvěma stránkami katalogu, prázdný tisk a 422. OpenApiDocumentGeneratorTest porovnává parametry a schéma. `composer test` prošel (126 testů / 444 kontrol). `sh tests/Docker/migrations.sh mariadb:11.8` po zamítnutí přístupu k Dockeru v sandboxu prošel mimo sandbox (migrate → rollback → migrate, 16 testů / 84 kontrol). Izolované tmpfs, Slim s MariaDB. `find src tests -name '*.php' -exec php -l {} \;` a `git diff --check` bez chyb.
+- Backend vlny 4 dokončen. Síťový HTTP test tisku a tisk v prohlížeči neověřeny, frontend beze změn. Další krok 5.1 inicializace admina, před autentizací vyřešit I-01.
+
+## Krok 4.2 – veřejný detail knihy, 17. 12. 2026
+
+- Routes, CatalogController a CatalogRepository pro GET /api/books/{id}. Společné mapování a OpenAPI BookListItem, navíc anotace a UTC časy. Pracovní volba I-02 pro neplatné UUID v7 je 404 NOT_FOUND. README a API_DESIGN aktualizovány.
+- CatalogTest a OpenApiDocumentGeneratorTest. `composer test` prošel (125 testů / 440 kontrol). `sh tests/Docker/migrations.sh mariadb:11.8` po zamítnutí přístupu k Dockeru v sandboxu prošel mimo sandbox (migrate → rollback → migrate, 14 testů / 75 kontrol). Izolované tmpfs, Slim s MariaDB, bez síťového HTTP testu detailu. `find src tests -name '*.php' -exec php -l {} \;` a `git diff --check` bez chyb.
+- Bez blokérů. Další krok 4.3 tisk, statickou cestu /api/books/print zaregistrovat před /api/books/{id}.
+
+## Krok 4.1 – veřejný seznam knih, 17. 12. 2026
+
+- Routes a CatalogController včetně OpenAPI, CatalogQuery pro validaci, CatalogRepository pro PDO, ValidationException a HttpErrorHandler pro 422. README a API_DESIGN aktualizovány. Bez změny DB schématu. Pracovní volby I-08 podle API_DESIGN, otázka zůstává otevřená.
+- CatalogQueryTest a CatalogTest. `composer test` prošel po opravě duplicitního importu (124 testů / 435 kontrol). `sh tests/Docker/migrations.sh mariadb:11.8` po zamítnutí přístupu k Dockeru v sandboxu prošel mimo sandbox (migrate → rollback → migrate, 12 testů / 57 kontrol). Izolované tmpfs, testy přes Slim s MariaDB, bez síťového HTTP testu katalogu. `find src tests -name '*.php' -exec php -l {} \;` a `git diff --check` bez chyb.
+- Dále 4.2 detail knihy, následně tisk se stejným filtrem a řazením. Vlna 5 odložena.
+
 ## Krok 3.6 – databázová integrita, 17. 12. 2026
 
 - Nové DatabaseIntegrityTest, IntegrationDatabase a insertDuplicate.php. PdoFactoryTest sdílí izolované připojení. tests/Docker/migrations.sh spouští i PHPUnit na migrované tmpfs DB přes náhodný lokální port. README a DATA_MODEL aktualizovány. Žádné změny migrací ani produkčního kódu.

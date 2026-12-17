@@ -21,6 +21,7 @@ RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-
 FROM base AS runtime
 COPY --from=dependencies /var/www/html/vendor/ ./vendor/
 COPY phinx.php ./
+COPY bin/initialize.php ./bin/
 COPY database/migrations/ ./database/migrations/
 COPY config/ ./config/
 COPY src/ ./src/

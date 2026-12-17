@@ -1,6 +1,6 @@
 # Library – registr technických rozhodnutí
 
-Revize 3 | 15. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
+Revize 4 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
 
 ## 1. Stack, architektura a prostředí
 
@@ -56,8 +56,8 @@ Potvrzený upload JSON z klienta na server a zákaz duplicit. Potvrzeno: validov
 - Jeden inicializovaný admin, žádná registrace, správa uživatelů, role, `can_manage_users`, `is_active`, OIDC ani externí identity. `users` a `user_credentials` jsou oddělené kvůli modulární hranici.
 - Argon2id (`password_hash` / `password_verify`), automatický salt uvnitř hashe, žádný pepper. Ověřit podporu v PHP a Dockeru. Rehash podle potřeby; konkrétní parametry ověřit.
 - Opaque tokeny generovat nezávisle pomocí `bin2hex(random_bytes(32))` (64 hex znaků; 256 bitů entropie); SHA-256 binární hash do DB, ne token samotný. Bez certifikátu, HMAC a digitálního podpisu.
-- Access token 15 min v paměti klienta, refresh v HttpOnly cookie, Secure pro HTTPS, SameSite (Lax je návrh). Autentizační relace max. 8 h od loginu, absolutní expirace bez prodlužování. Access nesmí překročit expiraci relace. Konfigurovatelné TTL, bezpečné limity validovat.
-- Každý login vytvoří novou relaci, současné relace povoleny. Při refreshi atomicky rotovat oba tokeny; access hash přepsat v relaci; spotřebované refresh hashe ponechat pro reuse detection. Při reuse aktivní relace revokovat celou relaci; logout pouze aktuální relaci. Kontrolovat stav relace při každém chráněném requestu. Viz SECURITY.md: BroadcastChannel pro události, Web Locks návrh koordinace; rate limiting schválen, přesná implementace otevřená.
+- Access token 15 min v paměti klienta, refresh v HttpOnly cookie, Secure pro HTTPS, SameSite=Lax. Autentizační relace max. 8 h od loginu, absolutní expirace bez prodlužování. Access nesmí překročit expiraci relace. Konfigurovatelné TTL, bezpečné limity validovat.
+- Každý login vytvoří novou relaci, současné relace povoleny. Při refreshi atomicky rotovat oba tokeny; access hash přepsat v relaci; spotřebované refresh hashe ponechat pro reuse detection. Při reuse aktivní relace revokovat celou relaci; logout pouze aktuální relaci. Kontrolovat stav relace při každém chráněném requestu. Viz SECURITY.md: BroadcastChannel pro události, Web Locks pro koordinaci. Detaily schváleny v I-01.
 - Bez automatického úklidu/scheduleru. Expirace vždy vynucená nezávisle na fyzickém odstranění dat. Bez evidence IP/User-Agent/názvu zařízení v session modelu. Bez logování hesel, hashů, tokenů a cookies.
 - HTTPS v produkci. Parametrizované SQL, serverová autorizace, žádné detaily výjimek v produkci. CORS není CSRF ochrana. XSS: neinterpretovat anotaci jako HTML. 
 
@@ -96,7 +96,7 @@ Monolog přes `Psr\\Log\\LoggerInterface`, konfigurovatelné log level/format, J
 | GET | /api/books/export | Admin, bonus |
 | POST | /api/auth/login | Veřejný, s ochranou |
 | POST | /api/auth/refresh | Refresh cookie + CSRF ochrana |
-| POST | /api/auth/logout | Auth/refresh podle finálního kontraktu, CSRF ochrana |
+| POST | /api/auth/logout | Cookie, při absenci Bearer, CSRF ochrana |
 | GET | /api/auth/me | Auth |
 
 Statické cesty import/export nesmějí kolidovat s UUID route. Žádné /api/users ani /api/authors pro CRUD. Detailní DTO, cookie a error kontrakty viz API_DESIGN.md a SECURITY.md.
@@ -118,3 +118,7 @@ Statické cesty import/export nesmějí kolidovat s UUID route. Žádné /api/us
 | D-35 | Bezpečnost: refresh HttpOnly cookie, access v paměti, obecná chyba loginu, rate limiting, bez citlivých logů | Potvrzeno; detail koordinace a úložiště limiteru viz SECURITY.md |
 
 Zadavatel 15. 12. potvrdil framework, TypeScript, vlastní JSON formát, admin hodnocení a Docker jako způsob nasazení. Tato odpověď neznamená schválení všech našich bonusů zadavatelem.
+
+## D-36 – I-01 schválena 17. 12. 2026
+
+Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervací na IP za 60 s), CSRF hlavička a kontrola původu, host-only refresh cookie s Lax, single-flight + Web Locks + BroadcastChannel s lokálním fallbackem, bez opakování ztraceného refreshe, nahrazení původní relace při loginu a idempotentní logout s 409 při konfliktu. Schválení neznačí dokončenou implementaci.

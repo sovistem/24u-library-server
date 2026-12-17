@@ -430,6 +430,11 @@ final class ConfigurationLoaderTest extends TestCase
     /** Distinguish invalid source types from option limits and production-only rules. */
     public static function invalidTypedSettings(): iterable
     {
+        yield 'production cookie' => ['auth: {cookies: {secure: false}}', 'auth.cookies.secure'];
+        yield 'readable cookie' => ['auth: {cookies: {httpOnly: false}}', 'auth.cookies'];
+        yield 'insecure origin' => ['auth: {csrf: {trustedOrigins: ["http://library.test"]}}', 'auth.csrf.trustedOrigins'];
+        yield 'wildcard csrf' => ['auth: {csrf: {trustedOrigins: ["*"]}}', 'auth.csrf.trustedOrigins'];
+        yield 'empty login budget' => ['auth: {rateLimit: {maxAttempts: 0}}', 'auth.rateLimit'];
         yield 'production debug' => ['app: {debug: true}', 'app.debug must be false'];
         foreach (['enabled', 'includeDuration', 'includeRequestId'] as $key) {
             yield "invalid request option $key" => [
@@ -462,5 +467,45 @@ final class ConfigurationLoaderTest extends TestCase
         yield 'missing tokens' => ['auth: null', 'auth.tokens.tokenLengthBytes'];
         yield 'float TTL' => ['auth: {tokens: {sessionTtlSeconds: 1.5}}', 'auth.tokens.sessionTtlSeconds'];
         yield 'invalid TTL' => ['auth: {tokens: {accessTokenTtlSeconds: 901}}', 'auth.tokens.accessTokenTtlSeconds'];
+    }
+
+    /** Runtime secrets override dotenv without exposing the password in debug output. */
+    public function testAdminSettings(): void
+    {
+        copy(dirname(__DIR__, 3) . '/config/appsettings.yaml', $this->root . '/config/appsettings.yaml');
+        file_put_contents($this->root . '/.env', 'INITIAL_ADMIN_PASSWORD=local');
+        $loader = new ConfigurationLoader($this->root, [
+            'INITIAL_ADMIN_USERNAME' => 'operator',
+            'INITIAL_ADMIN_PASSWORD' => ' synthetic ',
+        ]);
+        $admin = $loader->loadAdmin();
+        self::assertSame('operator', $admin->username);
+        self::assertSame(' synthetic ', $admin->password());
+        self::assertStringNotContainsString('synthetic', print_r($admin, true));
+
+        file_put_contents($this->root . '/config/appsettings.production.yaml', 'initialization: {admin: {enabled: false}}');
+        self::assertNull($loader->loadAdmin());
+    }
+
+    /** Reject usernames that cannot fit the database column without truncation. */
+    public function testAdminUsernameLength(): void
+    {
+        copy(dirname(__DIR__, 3) . '/config/appsettings.yaml', $this->root . '/config/appsettings.yaml');
+        $loader = new ConfigurationLoader($this->root, ['INITIAL_ADMIN_USERNAME' => str_repeat('ř', 101)]);
+        $this->expectException(ConfigurationException::class);
+        $loader->loadAdmin();
+    }
+
+    /** Production needs a configured trusted origin even when cross-origin access is disabled. */
+    public function testProductionLoginOriginOverride(): void
+    {
+        $this->copyProjectSettings();
+        $env = ['DB_NAME' => 'library_test', 'DB_USERNAME' => 'test_user', 'DB_PASSWORD' => 'synthetic'];
+        self::assertSame([], (new ConfigurationLoader($this->root, $env))->load()->login->trustedOrigins);
+        $env['AUTH_TRUSTED_ORIGIN'] = 'https://library.test';
+        $config = (new ConfigurationLoader($this->root, $env))->load();
+        self::assertSame(['https://library.test'], $config->login->trustedOrigins);
+        self::assertFalse($config->cors->enabled);
+        self::assertTrue($config->login->secure);
     }
 }

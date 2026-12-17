@@ -14,6 +14,8 @@
 !src/
 !src/**/*.php
 !phinx.php
+!bin/
+!bin/initialize.php
 !database/
 !database/migrations/
 !database/migrations/*.php

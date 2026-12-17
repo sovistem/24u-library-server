@@ -29,6 +29,9 @@ final readonly class CorsMiddleware implements MiddlewareInterface
             // A preflight never invokes the route, even when no permission is granted.
             $response = $this->responses->createResponse(204)
                 ->withHeader('Vary', 'Access-Control-Request-Method, Access-Control-Request-Headers');
+            if (str_starts_with($request->getUri()->getPath(), '/api/auth/')) {
+                $response = $response->withHeader('Cache-Control', 'no-store');
+            }
             $method = $request->getHeaderLine('Access-Control-Request-Method');
         } else {
             $response = $handler->handle($request);

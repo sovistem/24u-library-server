@@ -2,7 +2,7 @@
 
 Library is a book catalog with a public browsing and printing interface and an authenticated workflow for adding and importing books.
 
-**Development status · 16 December 2026.** Slim routes `GET /api/health` to [HealthController](src/Controllers/HealthController.php) through PHP-DI. The HTTP bootstrap validates configuration on every request. Keep the development server on localhost.
+**Development status · 17 December 2026.** The public book list is available at `GET /api/books`. Slim routes `GET /api/health` to [HealthController](src/Controllers/HealthController.php) through PHP-DI. The HTTP bootstrap validates configuration on every request. Keep the development server on localhost.
 
 ## Run locally
 
@@ -70,9 +70,9 @@ A disallowed method returns 405 with `METHOD_NOT_ALLOWED` and an `Allow` header.
 
 ### CORS
 
-Development allows credentialed requests from `http://localhost:5173`. If Vite uses another port, update `cors.allowedOrigins` in `config/appsettings.development.yaml`. Use the exact scheme, host and port without a trailing slash. Production and testing disable CORS by default.
+Development allows credentialed requests from `http://localhost:5173`. If Vite uses another port, update `cors.allowedOrigins` and `auth.csrf.trustedOrigins` in `config/appsettings.development.yaml`. Use the exact scheme, host and port without a trailing slash. Production and testing disable CORS by default.
 
-The middleware answers preflight requests with 204 before routing. Only approved origins, methods and request headers receive permission. A denied preflight has no CORS permission headers. Ordinary requests still reach the application. Allowed origins can read `X-Request-ID` even on Problem Details responses. CORS controls browser access to responses. Authentication and CSRF checks are separate. Allowing the proposed `X-CSRF-Protection` header does not validate it.
+The middleware answers preflight requests with 204 before routing. Only approved origins, methods and request headers receive permission. A denied preflight has no CORS permission headers. Ordinary requests still reach the application. Allowed origins can read `X-Request-ID` and `Retry-After` even on Problem Details responses. CORS controls browser access to responses. Authentication and CSRF checks are separate. The CSRF middleware validates the header on login.
 
 ### Local setup and precedence
 
@@ -97,9 +97,10 @@ The testing file inherits the base settings. Selecting `testing` alone does not 
 | `DB_PORT` | Optional decimal port from 1 through 65535 |
 | `DB_USERNAME`, `DB_PASSWORD` | Required application credentials from runtime variables or `.env` |
 | `DB_ROOT_PASSWORD` | Required by Compose for MariaDB initialization only |
-| `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | Reserved for the future administrator setup command |
+| `AUTH_TRUSTED_ORIGIN` | One trusted browser origin overriding the YAML list. Use HTTPS in production and omit the trailing slash. |
+| `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | Startup username (default `admin`) and first-start password for `bin/initialize.php` |
 
-The loader enforces UTC, the PDO `mysql` driver, `utf8mb4` and disabled production debug output. Tokens require 32 random bytes. Access lifetime is 1–900 seconds and cannot exceed the session lifetime of 1–28800 seconds. These are configuration checks. Authentication, cookie handling and import are still pending.
+The loader enforces UTC, the PDO `mysql` driver, `utf8mb4` and disabled production debug output. Tokens require 32 random bytes. Access lifetime is 1–900 seconds and cannot exceed the session lifetime of 1–28800 seconds. These are configuration checks. Login and session management are implemented. Authenticated book operations and import endpoints are pending.
 
 ### Logging
 
@@ -147,13 +148,19 @@ The suite checks development preflight, health, 405 Problem Details, request IDs
 
 ## Planned features and deployment
 
-The public catalog will support list, detail and filtered printing. Administrators will sign in, add validated books and upload JSON. The [example file](examples/books.json) and [schema](examples/books.schema.json) define version 1 of the import format with a limit of 5 MiB and 1000 books. Editing and deletion are planned extensions. Export is optional.
+With a migrated MariaDB database, try `curl 'http://localhost:8080/api/books?search=frank+herbert&page=1&pageSize=10&sortBy=title&sortDirection=asc'`. The response contains `items` and `pagination`. Each search word must match the title, author or year. Search ignores case and accents. Sort by `title`, `author` or `publicationYear`. The default page size is 10 and the maximum is 100. Invalid parameters return HTTP 422 with field errors.
+
+Use an `id` from the list to request `GET /api/books/{id}`. The public detail includes the list fields, nullable plain-text `annotation`, and UTC timestamps `createdAt` and `updatedAt`. An unknown book or invalid UUID v7 returns HTTP 404 with `NOT_FOUND`.
+
+For browser printing, try `curl 'http://localhost:8080/api/books/print?search=frank+herbert&sortBy=title&sortDirection=asc'`. The public endpoint returns all matching list items in catalog order as JSON. It ignores `page` and `pageSize` and omits pagination metadata. An empty result is `{"items":[]}`. The frontend handles print layout and the browser print dialog.
+
+Administrators can sign in. Book creation and JSON import are planned. The [example file](examples/books.json) and [schema](examples/books.schema.json) define version 1 of the import format with a limit of 5 MiB and 1000 books. Editing and deletion are planned extensions. Export is optional.
 
 The backend uses Slim 4 and PSR-7. Composer also provides PHP-DI, Symfony YAML, phpdotenv, Monolog, Phinx, Respect/Validation, ramsey/uuid, swagger-php and PHPUnit. The separate frontend targets Vue 3, Vite, TypeScript, PrimeVue, SCSS, Router, Pinia, Axios and vue-i18n.
 
 The local Compose configuration passes the same value to PHP as `DB_NAME` and to MariaDB as `MARIADB_DATABASE` for initialization. Changing this value later does not rename a database on an existing volume.
 
-The planned deployment uses sibling backend and frontend repositories, Apache/PHP and MariaDB with persistent storage. Compose runs Phinx before Apache starts. Administrator setup and frontend packaging are still pending.
+The planned deployment uses sibling backend and frontend repositories, Apache/PHP and MariaDB with persistent storage. Compose runs Phinx and administrator initialization before Apache starts. Frontend packaging is still pending.
 
 ## Project references
 
@@ -169,7 +176,7 @@ See [development status](DEVELOPMENT_STATUS.md), [requirements](docs/REQUIREMENT
 
 ## Local backend and MariaDB with Compose
 
-See the [Czech Docker walkthrough](docs/DOCKER_3_3.md) for the standalone image. To run both services, start Docker and run `cp -n .env.example .env` from the backend root if needed. Set DB_NAME, DB_USERNAME and separate private DB_PASSWORD and DB_ROOT_PASSWORD values before first start. Keep the application account distinct from root. Use single quotes for literal values containing dollar signs. The template selects local development. Set BACKEND_PORT if 8080 is busy.
+See the [Czech Docker walkthrough](docs/DOCKER_3_3.md) for the standalone image. To run both services, start Docker and run `cp -n .env.example .env` from the backend root if needed. Set DB_NAME, DB_USERNAME and separate private DB_PASSWORD, DB_ROOT_PASSWORD and INITIAL_ADMIN_PASSWORD values before first start. Keep the application account distinct from root. Use single quotes for literal values containing dollar signs. The template selects local development. Set BACKEND_PORT if 8080 is busy.
 
 ```sh
 docker compose config -q
@@ -180,16 +187,60 @@ docker compose down
 ```
 
 1. Validate quietly to avoid printing resolved credentials. Compose reads the host environment and local .env. Only explicitly mapped variables reach each container.
-2. Build the backend and start both services in the background. The MariaDB health check waits for a connection and InnoDB initialization before Compose starts the backend migration command.
+2. Build the backend and start both services in the background. The MariaDB health check waits for a connection and InnoDB initialization before Compose runs migrations and administrator initialization in sequence.
 3. Check service status. The backend uses mariadb:3306 on the default Compose network in every environment. Only Apache publishes a host port, bound to loopback.
 4. Check HTTP routing using the selected port. Health opens no DB connection.
 5. Stop and remove the containers and network. The named database volume mounted at /var/lib/mysql survives. Use the same Compose project and credentials on subsequent starts. Editing initialization variables does not update existing accounts or rename databases.
 
-For a separate end-to-end check run `sh tests/Docker/compose.sh` with Docker Compose, OpenSSL and curl installed. This script uses a unique project, temporary credentials and a random port. It checks PHP-DI and PDO before and after container recreation and compares the InnoDB file identity. Each run retains a new test volume and reports its name. It also inserts a synthetic book and verifies it survives the second startup.
+For a separate end-to-end check run `sh tests/Docker/compose.sh` with Docker Compose, OpenSSL and curl installed. This script uses a unique project, temporary credentials and a random port. It checks PHP-DI and PDO before and after container recreation and compares the InnoDB file identity. Each run retains a new test volume and reports its name. It also posts synthetic credentials to Apache and checks the login response and cookie, then calls the current user endpoint, rotates the cookie and verifies that only the new access token works. Finally it checks that logout expires the cookie and the current user endpoint rejects the revoked access token. It checks the missing first password, verifies the initial credential and restarts without the password. It also inserts a synthetic book and verifies it survives the second startup.
+
+## Administrator login
+
+Apply migrations and initialize the administrator before sending `POST /api/auth/login`. Compose runs both steps on startup. Send JSON with string fields `username` and `password`, `Content-Type: application/json` and `X-CSRF-Protection: 1`. The browser supplies the origin. Development trusts `http://localhost:5173` and `http://localhost:8080`. Use the same hostname for the frontend and API and enable credentials in the HTTP client. The development Swagger UI at `http://localhost:8080/api/swagger` includes the login operation. Use only disposable test credentials in interactive documentation.
+
+Production rejects login until you configure the exact HTTPS browser origin in `AUTH_TRUSTED_ORIGIN` or `auth.csrf.trustedOrigins`. A missing Origin permits a matching Referer as fallback. An untrusted or null Origin always fails. CORS can stay disabled for a same-origin deployment.
+
+A successful response contains `accessToken` and `expiresIn` in whole seconds. Keep the access token in memory. The host-only refresh cookie uses HttpOnly, SameSite=Lax, Path=/api/auth and Secure outside local HTTP development. Avoid logging bodies or cookies. A new successful login replaces the previous session identified by the cookie.
+
+Five unsuccessful or pending checks per peer IP are allowed in a rolling 60-second window. A sixth returns HTTP 429 with `Retry-After`. The application uses REMOTE_ADDR and ignores forwarded IP headers. Behind a proxy, clients may share the same budget. An unavailable limiter returns HTTP 503. Successful login removes only its own reservation. Expired attempts are ignored immediately and deleted in batches of up to 100 on subsequent attempts.
+
+## Current user
+
+Send `GET /api/auth/me` with `Authorization: Bearer <accessToken>` using the access token returned by login. In development Swagger UI, enter just the access token in **Authorize** and execute **Auth → GET /api/auth/me**. Use disposable test credentials and clear the authorization afterwards.
+
+The response contains only `id`, `username`, `givenNames` and `familyName`. A refresh cookie alone cannot authenticate this request. A missing, invalid, expired or revoked access token returns HTTP 401 with a Bearer challenge and Problem Details. Both outcomes use `Cache-Control: no-store`.
+
+## Refreshing a session
+
+Send `POST /api/auth/refresh` with `X-CSRF-Protection: 1` from a trusted origin. The browser sends the HttpOnly refresh cookie. Include credentials in cross-origin development requests. No request body or Bearer header is required. On HTTP 200, replace the in-memory access token using `accessToken` and `expiresIn`. The browser receives a new refresh cookie with the remaining session lifetime. The previous access token stops working immediately.
+
+HTTP 403 indicates a failed CSRF check before rotation. HTTP 401 indicates a missing or unusable refresh credential. Replaying a consumed token revokes its active session, including the latest pair. Coordinate refresh across tabs. If the response is lost, require a new login and avoid automatic retries.
+
+## Signing out
+
+Send `POST /api/auth/logout` without a body from a trusted origin, with credentials enabled and `X-CSRF-Protection: 1`. The server uses the refresh cookie to identify the session. A Bearer access token can identify it only when the cookie is absent. Other devices remain signed in.
+
+HTTP 204 has an empty body and expires the refresh cookie with `Max-Age=0`, even on repeated logout. Clear the access token and user profile from memory in all tabs. If the cookie and Bearer identify different active sessions, HTTP 409 `AUTH_SESSION_CONFLICT` leaves both sessions and the cookie intact. HTTP 403 indicates a failed CSRF check before logout. A network failure leaves server-side logout unconfirmed.
+
+## Authentication sessions
+
+[SessionService](src/Auth/SessionService.php) starts sessions for an already verified user, checks access tokens, rotates token pairs and revokes sessions. These are internal operations. Login, refresh, logout and current user checks use this service. The approved contract is in [SECURITY.md](docs/SECURITY.md).
+
+Each opaque token uses 32 independent random bytes. MariaDB stores only the binary SHA-256 digest of the 64-character hex value. The database clock determines expiration. A refresh replaces the access token without extending the original session. Concurrent refreshes lock the session before the token. Reusing a consumed refresh commits revocation before the service returns a rejection. A database failure rolls back the rotation.
+
+Run `sh tests/Docker/migrations.sh mariadb:11.8` to test against disposable storage. This includes two PHP processes competing for the same refresh token, an independent check of committed revocation, and rollback of a failed rotation.
+
+## Initial administrator
+
+The CLI command `php bin/initialize.php` runs after migrations in Compose. For local CLI setup, run it manually after a successful migration against the same database. HTTP requests never run this command. The `initialization.admin` YAML section controls whether setup runs and supplies the default profile (Library Admin). Keep the configured username stable. A different username, multiple accounts or a missing credential on an existing user stop initialization for manual review.
+
+Set `INITIAL_ADMIN_PASSWORD` privately at runtime for the first start. An empty database requires a nonblank secret. A database-specific MariaDB lock serializes concurrent initializers. One transaction inserts the UUID v7 user and the Argon2id credential. Subsequent starts preserve both records, even if the supplied password changes. This command cannot reset a password.
+
+After the first successful startup, remove `INITIAL_ADMIN_PASSWORD` from the shell and local `.env`, keeping the password in a secure password manager. Run `docker compose up -d --no-deps --force-recreate backend` to replace the backend container without retaining the original secret in its configuration. The startup shell unsets the password before launching Apache. A simple restart retains the container configuration and the database volume persists across recreation.
 
 ## Database migrations
 
-[phinx.php](phinx.php) loads APP_ENV and the same configured PDO connection as the API. Run `docker compose up --build -d --wait` after adding migrations. Compose waits for MariaDB, then runs Phinx inside the backend container. A nonzero exit stops startup before Apache. The standalone image still starts Apache directly for database-free HTTP tests.
+[phinx.php](phinx.php) loads APP_ENV and the same configured PDO connection as the API. Run `docker compose up --build -d --wait` after adding migrations. Compose waits for MariaDB, then runs Phinx and `php bin/initialize.php` inside the backend container. A nonzero exit stops startup before Apache. The standalone image still starts Apache directly for database-free HTTP tests.
 
 Inspect a running installation with `docker compose exec backend vendor/bin/phinx status`. Expect one row marked up per applied migration. Phinx records versions in phinxlog. Add new timestamped files under [database/migrations](database/migrations) for subsequent schema changes. The migrations use MariaDB SQL for native UUIDs, Unicode collation and named constraints. MariaDB DDL may commit implicitly. Inspect a failed migration before retrying.
 
@@ -234,6 +285,6 @@ Run the full schema and PDO suite from the backend root with Docker Compose, Ope
 sh tests/Docker/migrations.sh mariadb:11.8
 ```
 
-The script runs PHPUnit after the final migration. It publishes only a random loopback port and passes the temporary database password and port to the test process. Direct PHPUnit runs without these settings skip the integration suite. The database is disposable and must be empty at the start of the suite.
+The script runs PHPUnit after the final migration, then starts two concurrent initializer processes and verifies a single account. It publishes only a random loopback port and passes the temporary database password and port to the test process. Direct PHPUnit runs without these settings skip the integration suite. The database is disposable and must be empty at the start of the suite.
 
 Tests verify UUID v7 round trips, case and accent comparisons, full-length unique keys, rating and year constraints, binary keys, cascading deletes and rollback. The concurrent test waits for MariaDB to report a second PHP process inserting the same book before committing the first transaction. The losing write must return error 1062 for uq_books_identity.

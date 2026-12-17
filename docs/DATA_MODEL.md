@@ -1,6 +1,6 @@
 # Library – datový model
 
-Revize 3 | 15. 12. 2026 | Logický model schválen. Implementace v [migracích](../database/migrations) je ověřena na izolovaných instancích MariaDB, stav konkrétní instalace ukáže Phinx. Zdroj rozhodnutí: DECISIONS.md, business pravidla: REQUIREMENTS.md.
+Revize 4 | 17. 12. 2026 | Logický model schválen. Implementace v [migracích](../database/migrations) je ověřena na izolovaných instancích MariaDB, stav konkrétní instalace ukáže Phinx. Zdroj rozhodnutí: DECISIONS.md, business pravidla: REQUIREMENTS.md.
 
 ## 1. Konvence
 
@@ -17,6 +17,11 @@ erDiagram
     users ||--o| user_credentials : has
     users ||--o{ auth_sessions : opens
     auth_sessions ||--o{ refresh_tokens : rotates
+    login_attempts {
+        UUID id PK
+        VARBINARY ip_address
+        DATETIME attempted_at
+    }
     users {
         UUID id PK
         VARCHAR username UK
@@ -87,6 +92,10 @@ Pouze výchozí admin inicializovaný při startu. Bez `role`, `can_manage_users
 
 Vazba 1 : 0..1, lokální admin musí mít právě jeden credential záznam; vynutit při inicializaci transakcí. Žádný samostatný salt/pepper sloupec. FK ON DELETE CASCADE.
 
+### login_attempts (I-01, migrace 20261217000001 v kroku 5.4)
+
+Samostatná tabulka bez FK na uživatele či relaci. `id UUID` (PK, v7), `ip_address VARBINARY(16)` a `attempted_at DATETIME(6)` (UTC), vše NOT NULL. Indexy (ip_address, attempted_at) a (attempted_at). Rezervace vzniká v autocommitu před ověřením hesla. Po úspěchu se odstraní ve stejné transakci jako vytvoření relace. Rollback rezervaci zachová. Při provozu se maže nejvýše 100 expirovaných řádků na pokus. Pro limit se počítá pouze posledních 60 s. Viz SECURITY.md §5.2.
+
 ### auth_sessions
 
 | Sloupec | Typ | NULL | Poznámka |
@@ -153,9 +162,9 @@ Před uložením normalizovat trim a nadbytečné mezery, chybějící given nam
 
 - Login: ověřit heslo, vytvořit session a první refresh token v transakci. Dva nezávislé 32bajtové náhodné tokeny, hex kódované pro klienta; DB hash `hash('sha256', $token, true)`. Nikdy neukládat ani nelogovat původní hodnoty.
 - Access: lookup podle hashe, ověřit access expiry, session expiry a revoked_at, odvodit interní user ID. TTL 900 s, nejvýše konec relace.
-- Refresh: ověřit cookie a CSRF dle finálního security designu. Zamknout relaci a atomicky ověřit stav tokenu, označit starý refresh za spotřebovaný, vytvořit nový a přepsat access hash/expiry. Absolutní konec relace zůstává stejný (28800 s od loginu). Právě jeden použitelný refresh token na aktivní relaci je aplikační invariant, testovat souběh.
-- Reuse: spotřebovaný refresh v aktivní relaci znamená revokaci celé relace; commit revokace před odpovědí 401 (nesmí se rollbackovat jako obyčejná výjimka). Detaily souběhu viz SECURITY.md; návrhy ověřit testy před nasazením.
-- Logout: revokace aktuální relace a smazání refresh cookie. Ostatní relace neměnit. Access/refresh neplatné po revokaci nebo expiraci.
+- Refresh: ověřit cookie a CSRF dle I-01. Zamknout relaci a atomicky ověřit stav tokenu, označit starý refresh za spotřebovaný, vytvořit nový a přepsat access hash/expiry. Absolutní konec relace zůstává stejný (28800 s od loginu). Právě jeden použitelný refresh token na aktivní relaci je aplikační invariant, testovat souběh.
+- Reuse: spotřebovaný refresh v aktivní relaci znamená revokaci celé relace; commit revokace před odpovědí 401 (nesmí se rollbackovat jako obyčejná výjimka). Nejprve se z hashe bez zámku zjistí neměnné ID relace. V transakci se přes FOR UPDATE zamkne nejdřív relace a pak její konkrétní refresh token. Čas UTC se načte z MariaDB až po získání zámků.
+- Logout: při konfliktu platných identifikátorů bez změny, jinak revokace aktuální relace a smazání refresh cookie. Ostatní relace neměnit. Access/refresh neplatné po revokaci nebo expiraci.
 - Retence: bez automatického úklidu. Historii refreshů zachovat, dokud je relace relevantní. Případný budoucí úklid expirovaných relací přes CASCADE, ne scheduler nyní.
 
 ## 6. Migrace a integrační ověření

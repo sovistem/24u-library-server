@@ -39,7 +39,8 @@ Pokud FileMaker vyžaduje více času, odložit P2 a potom nepovinné P1 UI/CRUD
 - [ ] Minimální security design a API kontrakty; společné konvence.
 - [ ] Apache/PHP a Docker Compose, MariaDB persistence, Phinx a automatický bootstrap admina.
 - [ ] Veřejný seznam/detail a tisk.
-- [ ] Přihlášení, refresh/logout, serverová autorizace, základní CSRF a rate limiting.
+- [x] Backend autentizace – login, me, refresh/logout, CSRF, rate limiting a testy 5.8.
+- [ ] Zapojit přihlášení ve frontendu a chránit každý zápis knih na serveru.
 - [ ] Přidání knihy, validace a import JSON.
 - [ ] Přehledné UI, vlastní SCSS, srozumitelné chyby.
 - [ ] README s ověřenými příkazy a test čistého klonu obou repozitářů.

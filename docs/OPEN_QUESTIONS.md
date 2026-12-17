@@ -1,5 +1,5 @@
 # Library – otevřené otázky
-Revize 3 | 15. 12. 2026
+Revize 4 | 17. 12. 2026
 
 ## Externí otázky – uzavřeno 5/5
 | ID | Odpověď zadavatele (15. 12., přepis uživatele) | Dopad |
@@ -13,7 +13,7 @@ Revize 3 | 15. 12. 2026
 ## Interní implementační záležitosti
 | ID | Co ověřit / dopracovat | Před čím |
 |---|---|---|
-| I-01 | Web Locks fallback, ztracená refresh odpověď, koordinace login/logout, přesný rate limiter (MariaDB pomocná tabulka je návrh), CSRF a cookie testy | Auth |
+| I-01 | **Uzavřeno 17. 12. 2026.** Všech šest bodů potvrzeno, D-36 a SECURITY.md §5.2. Backend ověřen v §5.8, zbývá integrace klienta a HTTPS. | Auth |
 | I-02 | DTO detaily, názvy parametrů a error codes z API_DESIGN.md jsou pracovní návrhy; ověřit OpenAPI | Příslušný slice |
 | I-03 | Multipart field, limity PHP/Apache, souběžný import, exportní limit a stavový kód; JSON Schema versus částečná validace | Import/export |
 | I-04 | Rating uzavřen; ověřit DECIMAL/PDO mapping a CHECK | DB |

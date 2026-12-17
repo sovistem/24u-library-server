@@ -9,6 +9,7 @@ use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
 use Library\Configuration\Options\LoggingOptions;
+use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
 use Library\Configuration\Options\TokenOptions;
 
@@ -29,7 +30,8 @@ final class TestConfiguration
             new TokenOptions(32, 900, 28800),
             new SwaggerOptions($swaggerEnabled),
             $logging ?? new LoggingOptions('library', 'warning', 'stderr', 'json', dirname(__DIR__, 2)),
-            $cors ?? new CorsOptions(false, [], [], [], [], false, 0)
+            $cors ?? new CorsOptions(false, [], [], [], [], false, 0),
+            new LoginOptions(Environment::Testing, ['https://library.test'], 'library_refresh_token', true, 5, 60, true, 'Lax')
         );
     }
 }

@@ -2,6 +2,11 @@ app:
   debug: true
 
 auth:
+  csrf:
+    trustedOrigins:
+      - "http://localhost:5173"
+      - "http://localhost:8080"
+
   cookies:
     # Local HTTP development only.
     secure: false

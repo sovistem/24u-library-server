@@ -11,6 +11,13 @@ database:
   charset: utf8mb4
 
 auth:
+  csrf:
+    trustedOrigins: [ ]
+
+  rateLimit:
+    maxAttempts: 5
+    windowSeconds: 60
+
   tokens:
     # Number of random bytes used to generate a token.
     tokenLengthBytes: 32
@@ -83,9 +90,17 @@ cors:
 
   exposedHeaders:
     - X-Request-ID
+    - Retry-After
 
   # Allow credentialed requests (e.g. refresh token cookie).
   allowCredentials: true
 
   # Preflight response cache lifetime in seconds.
   maxAge: 600
+
+initialization:
+  admin:
+    enabled: true
+    username: admin
+    givenNames: Library
+    familyName: Admin

@@ -5,10 +5,12 @@ namespace Library\Configuration;
 
 use Dotenv\Dotenv;
 use Dotenv\Exception\ExceptionInterface as DotenvException;
+use Library\Configuration\Options\AdminOptions;
 use Library\Configuration\Options\AppOptions;
 use Library\Configuration\Options\CorsOptions;
 use Library\Configuration\Options\DatabaseOptions;
 use Library\Configuration\Options\LoggingOptions;
+use Library\Configuration\Options\LoginOptions;
 use Library\Configuration\Options\SwaggerOptions;
 use Library\Configuration\Options\TokenOptions;
 use SensitiveParameter;
@@ -39,6 +41,8 @@ final class ConfigurationLoader
         $environment = $this->resolveEnvironment($local);
         $settings = $this->loadYamlSettings($environment);
 
+        $origin = $this->environmentValue('AUTH_TRUSTED_ORIGIN', $local);
+
         return new Configuration(
             environment: $environment,
             app: new AppOptions(
@@ -52,6 +56,17 @@ final class ConfigurationLoader
                 tokenLengthBytes: $this->required($settings, 'auth.tokens.tokenLengthBytes', 'int'),
                 accessTokenTtlSeconds: $this->required($settings, 'auth.tokens.accessTokenTtlSeconds', 'int'),
                 sessionTtlSeconds: $this->required($settings, 'auth.tokens.sessionTtlSeconds', 'int')
+            ),
+            login: new LoginOptions(
+                environment: $environment,
+                trustedOrigins: $origin === null || $origin === ''
+                    ? $this->required($settings, 'auth.csrf.trustedOrigins', 'array') : [$origin],
+                refreshTokenName: $this->required($settings, 'auth.cookies.refreshTokenName', 'string'),
+                secure: $this->required($settings, 'auth.cookies.secure', 'bool'),
+                maxAttempts: $this->required($settings, 'auth.rateLimit.maxAttempts', 'int'),
+                windowSeconds: $this->required($settings, 'auth.rateLimit.windowSeconds', 'int'),
+                httpOnly: $this->required($settings, 'auth.cookies.httpOnly', 'bool'),
+                sameSite: $this->required($settings, 'auth.cookies.sameSite', 'string')
             ),
             swagger: new SwaggerOptions(
                 enabled: $this->required($settings, 'swagger.enabled', 'bool')
@@ -145,6 +160,24 @@ final class ConfigurationLoader
         $environment = $this->resolveEnvironment($this->loadDotenv());
 
         return $this->loadYamlSettings($environment);
+    }
+
+    /** Keep startup secrets out of the HTTP configuration and DI container. */
+    public function loadAdmin(): ?AdminOptions
+    {
+        $local = $this->loadDotenv();
+        $settings = $this->loadYamlSettings($this->resolveEnvironment($local));
+        if (!$this->required($settings, 'initialization.admin.enabled', 'bool')) {
+            return null;
+        }
+
+        return new AdminOptions(
+            username: $this->environmentValue('INITIAL_ADMIN_USERNAME', $local)
+                ?? $this->required($settings, 'initialization.admin.username', 'string'),
+            givenNames: $this->required($settings, 'initialization.admin.givenNames', 'string'),
+            familyName: $this->required($settings, 'initialization.admin.familyName', 'string'),
+            password: $this->environmentValue('INITIAL_ADMIN_PASSWORD', $local)
+        );
     }
 
     /** An explicitly empty value must reach the parser instead of selecting a fallback. */

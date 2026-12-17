@@ -108,7 +108,7 @@ final class HttpServerTest extends TestCase
         [$health, $body] = $this->request('GET', '/api/health', 200, $headers);
         self::assertSame(['status' => 'ok'], json_decode($body, true, flags: JSON_THROW_ON_ERROR));
         self::assertSame('application/json', $health['content-type']);
-        self::assertSame('X-Request-ID', $health['access-control-expose-headers']);
+        self::assertSame('X-Request-ID, Retry-After', $health['access-control-expose-headers']);
         self::assertTrue(Uuid::isValid($health['x-request-id']));
 
         [$error, $body] = $this->request('POST', '/api/health', 405, $headers);
@@ -156,11 +156,37 @@ final class HttpServerTest extends TestCase
         [$headers, $body] = $this->request('GET', '/api/health', 500);
         self::assertSame('application/problem+json', $headers['content-type']);
         self::assertArrayNotHasKey('x-request-id', $headers);
+        self::assertSame('no-store', $headers['cache-control'] ?? null);
         self::assertSame([
             'type' => 'about:blank',
             'title' => 'Internal Server Error',
             'status' => 500,
             'code' => 'INTERNAL_SERVER_ERROR',
         ], json_decode($body, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    /** The browser preflight and CSRF rejection must both work before PDO connects. */
+    public function testAuthPreflightAndMissingCsrf(): void
+    {
+        $this->start('development');
+        $origin = 'http://localhost:5173';
+        foreach (['login', 'refresh', 'logout', 'me'] as $endpoint) {
+            $method = $endpoint === 'me' ? 'GET' : 'POST';
+            $headers = $endpoint === 'me' ? 'authorization' : 'content-type, x-csrf-protection';
+            foreach ([$origin, 'https://other.test'] as $source) {
+                [$preflight] = $this->request('OPTIONS', "/api/auth/$endpoint", 204, [
+                    "Origin: $source",
+                    "Access-Control-Request-Method: $method",
+                    "Access-Control-Request-Headers: $headers",
+                ]);
+                self::assertSame('no-store', $preflight['cache-control'] ?? null);
+                self::assertSame($source === $origin ? $origin : null, $preflight['access-control-allow-origin'] ?? null);
+                self::assertArrayNotHasKey('set-cookie', $preflight);
+            }
+        }
+        [$response, $body] = $this->request('POST', '/api/auth/login', 403, ["Origin: $origin"]);
+        self::assertSame($origin, $response['access-control-allow-origin']);
+        self::assertSame('no-store', $response['cache-control']);
+        self::assertSame('CSRF_FAILED', json_decode($body, true, flags: JSON_THROW_ON_ERROR)['code']);
     }
 }
