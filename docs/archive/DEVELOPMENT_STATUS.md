@@ -2,6 +2,62 @@
 
 17. 12. 2026 · Odevzdání 18. 12. 2026 · Vyhradit čas také na FileMaker.
 
+
+## Úklid dokumentace, 18. 12. 2026
+
+- Majitel odstranil `docs/DOCKER_3_3.md` a `docs/OPEN_QUESTIONS.md`. `DEVELOPMENT_STATUS.md` a `docs/ROADMAP.md` přesunuty do `docs/archive/` (ROADMAP obnoven z posledního commitu, protože byl smazán spolu s ostatními, a doplněn o vlnu 7 a export). Odkazy opraveny v README, AGENTS.md, DECISIONS, SECURITY, REQUIREMENTS, API_DESIGN a klientském docs/AGENTS.md; kontrola lokálních odkazů skriptem bez chyb v backendu.
+## Vzorový katalog, 18. 12. 2026
+
+- Jednorázově přes PHP CLI po omezení sandboxu mimo sandbox vloženy do místní library_dev první tři položky z examples/books.json pomocí BookWriteValidator a CatalogRepository v jedné transakci. Druhé připojení ověřilo všechny tři tituly a celkový počet 3. Bez změny aplikace a migrací. Zobrazení v klientu neověřeno. Při dalším importu vzorku očekávat tři duplicity.
+
+## Export knih podle D-37, 18. 12. 2026
+
+- Chráněný `GET /api/books/export`: `ExportBooksController` (filtr a řazení jako katalog, bez stránkování, octet-stream, `Content-Disposition: attachment; filename="books.json"`, `no-store`), `BookExporter` (obálka importu schemaVersion 1, kontrola počtu přes COUNT před načtením a velikosti po serializaci), `ExportLimitException` → 422 `EXPORT_LIMIT_EXCEEDED` v HttpErrorHandler, `CatalogRepository::count/forExport/orderBy` (allowlist řazení sdílen se seznamem). Capabilities `export.enabled: true`. Bez změny schématu a závislostí.
+- Testy: nový `tests/Integration/ExportBooksTest.php` (hlavičky a formát, round-trip import = jen duplicity, oba limity bez přílohy, 401, validace). `composer test` 181 / 772; mimo sandbox `sh tests/Docker/migrations.sh mariadb:11.8` (integrace 78 / 1000), `sh tests/Docker/compose.sh` a `sh tests/Docker/stack.sh` (nově export přes Nginx a zpětný import 5 duplicit) prošly.
+- Další krok: tlačítko exportu v klientu (Axios blob s Bearer, zpracování 422 EXPORT_LIMIT_EXCEEDED).
+
+## Režim vývoje nezávislý na IDE, 18. 12. 2026
+
+- `setup.sh --dev` je nový název lokálního režimu, `--ide` zůstává jako alias (i .run konfigurace přepnuta na `--dev`). README sekce 1 „Local development“ popisuje postup pro libovolný editor (PATH php, Xdebug, PHPUnit, DB klient), PhpStorm jen jako volitelný tip. Odstraněna duplicita podsekcí vlastní MariaDB a chyby 500 (chyba předchozího přeskládání) a rozdělené řádky v části Configuration and recovery. Soubor `.env.ide` ponechán (přejmenování by zasáhlo ConfigurationLoader).
+- `sh -n`, `xmllint`, `git diff --check`, kontrola odkazů README OK; `composer test` 181 / 772; mimo sandbox `sh tests/Docker/setup.sh --dev` a `--backend` prošly; `sh setup.sh --dev --backend` vrátí usage.
+
+## Zjednodušení spuštění a README podle režimů, 18. 12. 2026
+
+- `setup.sh` má tři režimy: `--ide`, výchozí celá sestava a nový `--backend` (MariaDB + backend, Apache na 127.0.0.1:${APP_PORT:-8080} přes `docker/backend-port.yaml`, který vrací prázdný `AUTH_TRUSTED_ORIGIN`, takže development věří 8080 i Vite 10000). Při chybějícím klientovi se v terminálu nabídne `git clone https://github.com/sovistem/24u-library-client.git`, neinteraktivně chyba s návodem. `--ide` a `--backend` se vylučují.
+- README přeskládáno: rychlý start (tabulka 4 režimů), 1 PhpStorm, 2 celá sestava, 3 jen backend v Dockeru, 4 vlastní Apache (pouze dokumentace, neověřeno), pak technické detaily a reference. Lokální odkazy ověřeny skriptem.
+- Výsledky (mimo sandbox): `sh tests/Docker/setup.sh --backend` prošlo, `sh tests/Docker/setup.sh` prošlo, `sh tests/Docker/compose.sh` prošlo, `sh tests/Docker/stack.sh` prošlo; neinteraktivní `CLIENT_DIR=/nonexistent sh setup.sh` a `--ide --backend` skončily chybou s textem. Interaktivní klonování a režim 4 neověřeny.
+
+## Vlna 7, kroky 7.2–7.10 – společné nasazení, 18. 12. 2026
+
+- Klient již obsahoval Dockerfile (npm ci, build, Nginx) a docker/nginx.conf podle D-42; klientský repozitář beze změny. Backend: `docker/start.sh` (migrace, admin, exec Apache) jako CMD image, `compose.yaml` se službami mariadb/backend/frontend, sítěmi web a data, healthcheck backendu přes /api/statistics a frontendu přes Nginx, config.js z Compose `configs` podle `PUBLIC_ORIGIN`. `APP_PORT` nahradil `BACKEND_PORT` (i v .run konfiguraci), nové `PUBLIC_ORIGIN` a `CLIENT_DIR` v .env.example. `setup.sh` ověří klon klienta, startuje všechny tři služby a čeká přes Nginx; po odebrání hesla recreatuje backend i frontend (Nginx resolvuje backend jen při startu). Testy jen backendu publikují port přes `docker/backend-port.yaml` (APP_PORT=0).
+- Nový `tests/Docker/stack.sh` (16 kontrol přes Nginx) prošel mimo sandbox. Produkce s HTTP originem správně odmítla start (LoginOptions vyžaduje HTTPS), test proto běží v development; produkce s HTTPS zůstává v compose.sh.
+- Výsledky: `composer test` OK (181 / 772); `sh tests/Docker/setup.sh` prošlo (čistá instalace přes tři kontejnery, restart, heslo zachováno); `sh tests/Docker/setup.sh --ide` prošlo; `sh tests/Docker/migrations.sh mariadb:11.8` exit 0; `sh tests/Docker/compose.sh` prošlo; `sh -n` skriptů a `git diff --check` prošly. Ponechány testovací svazky library-setup-*, library-stack-*, library-test-*.
+- Neověřeno: čistý `git clone` klienta (použit stávající checkout), přihlášení v prohlížeči přes UI, ARM64/AMD64 cross build. Klientský README (tabulka režimů) a krok 9.9 klientského plánu stále zmiňují Apache – sladit v klientu na pokyn.
+
+## Krok 7.1 – architektura tří kontejnerů, 18. 12. 2026
+
+- Schválené D-42 nahrazuje původní společný Apache image. Nginx obslouží Vue a předá API backendu Apache/PHP, který se připojí k MariaDB. DECISIONS, ROADMAP, OPEN_QUESTIONS (I-07), SECURITY a README rozlišují cílovou sestavu od současného běhu. Bez změny kódu, kontejnerů a klientského repozitáře.
+- V sourozeneckém klientu ověřeny package-lock.json, skript build, Vue Router v history režimu, public/config.js a apiOrigin bez /api. Klientský README a krok 9.9 klientského plánu dosud uvádějí kopírování dist do Apache. Před implementací 7.2 sladit s D-42 a ověřit čisté sestavení klienta. Dokončení všech obrazovek pro 7.1 nebylo nutné.
+- `DB_NAME=library_test DB_USERNAME=test_user DB_PASSWORD=synthetic DB_ROOT_PASSWORD=synthetic_root docker compose --env-file /dev/null config --services` vypsalo dnešní služby mariadb a backend. Python (pathlib a re) ověřil 55 lokálních odkazů v upravených dokumentech, cíle D-42 a kroky 7.1–7.10. `git diff --check` i `git diff --cached --check` prošly. Jen dokumentace, aplikační testy ani společný build nebyly spuštěny. Další krok 7.2 je Dockerfile klienta.
+
+## Samostatná MariaDB pro IDE, 18. 12. 2026
+
+- Podle volby majitele vznikla v samostatném kontejneru MariaDB 11.0.2 na 127.0.0.1:3306 databáze library_dev a aplikační účet s oprávněními omezenými na tuto databázi. Původní databáze beze změny. Mimo sandbox po omezení Dockeru prošly `vendor/bin/phinx migrate -e development --no-interaction` (6 migrací), `php bin/initialize.php` a `docker compose stop mariadb` pro původní projektový kontejner. Po zastavení ověřeno přes PDO SELECT DATABASE(), počty migrací a přihlašovacích záznamů (6 a 1) a přes curl GET /api/health, /api/statistics, /api/books a /api/books/print na localhost:8080 (vše 200). Samostatný kontejner nadále publikuje port na všech rozhraních, doporučeno zvážit omezení na loopback.
+- ConfigurationLoader v development použije 5 DB hodnot z volitelného .env.ide. Nastavení procesu má přednost. Soubor s právy 600 ignoruje Git i Docker build, přidána .env.ide.example a postup v README. Při jeho přítomnosti `sh setup.sh --ide` přeskočí Compose. Bez něj používá původní postup.
+- `composer test` prošlo (181 / 772). Mimo sandbox `sh tests/Docker/setup.sh --ide && vendor/bin/phpunit tests/Http --fail-on-all-issues` ověřilo oba režimy v izolované kopii a HTTP (6 / 137), volume library-setup-cd3674a1c5_database ponecháno. `sh -n setup.sh`, `sh -n tests/Docker/setup.sh`, `php -l src/Configuration/ConfigurationLoader.php`, `php -l tests/Unit/Configuration/ConfigurationLoaderTest.php`, `git diff --check` a `git diff --cached --check` prošly. Připojení v okně Database PhpStormu nebylo změněno ani ověřeno. Další krok je kontrola přihlášení z klienta.
+
+## Oprava připojení místního PHP k MariaDB v Dockeru, 18. 12. 2026
+
+- Běžící `php -S localhost:8080 -t public` nepoužívalo setup.sh. Health vracel 200, knihy a statistiky 500. PDO přes localhost skončilo chybou 2002 kvůli chybějícímu socketu. Na TCP portu 3306 běžela jiná instance bez tabulek aplikace. Ta zůstala beze změny.
+- Po omezení sandboxem mimo sandbox `docker compose start mariadb` spustilo původní projektový kontejner. `docker compose port mariadb 3306` vrátilo 127.0.0.1:53562. Na prázdné vývojové DB po kontrole SHOW TABLES proběhlo s DB_HOST=127.0.0.1, DB_PORT=53562 a APP_ENV=development `vendor/bin/phinx migrate -e development --no-interaction` (6 migrací) a `php bin/initialize.php` (exit 0). V lokálním ignorovaném .env upraveny jen DB_HOST a DB_PORT. README vysvětluje TCP a proměnlivý port.
+- GET přes curl na localhost:8080 na /api/health, /api/statistics, /api/books a /api/books/print vrátily 200, detail neexistující knihy 404. Katalog prázdný. `git diff --check` a `git diff --cached --check` prošly. Přihlášení ani zápisy přes API nezkoušeny. Při dalším startu použít konfiguraci Library API (localhost 8080), která aktuální port získá automaticky.
+
+## PhpStorm Run pro lokální API, 18. 12. 2026
+
+- Sdílená konfigurace `.run/Library-API.run.xml` spouští přes /bin/sh skript setup.sh s volbou --ide a BACKEND_PORT=8080 v okně Run. README popisuje výběr konfigurace a zastavení serveru. Pro první interaktivní zadání hesla je stále potřeba terminál.
+- PhpStorm přes `get_run_configurations` potvrdil načtení položky Library API (localhost 8080). Prošly `xmllint --noout .run/Library-API.run.xml`, `sh -n setup.sh`, `git diff --check`, `git diff --cached --check` i kontrola nového XML přes `git diff --no-index --check`.
+- Po odmítnutí přístupu k Dockeru v sandboxu prošel mimo něj `sh tests/Docker/setup.sh --ide`. Izolovaná kopie na náhodném portu ověřila statistiky a OpenAPI. Testovací kontejnery a síť odstraněny, volume library-setup-e8e7d34299_database ponecháno. Přímý start přes Run na 8080 nad místní databází nebyl proveden. Další krok je vybrat konfiguraci v IDE.
+
 ## Souhrny na konci vývojových vln, 17. 12. 2026
 
 - AGENTS.md v části 2 nově vyžaduje souhrn změněných souborů po každé sekci a při uzavření vlny také závěrečný bodový seznam kroků s čísly, názvy a výsledky. Odložené a nedokončené kroky se označí samostatně.

@@ -43,7 +43,7 @@ final class ApplicationFactoryTest extends TestCase
         self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
         self::assertSame([
             'import' => ['maxFileSizeBytes' => 65536, 'maxItems' => 20],
-            'export' => ['enabled' => false],
+            'export' => ['enabled' => true],
         ], json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR));
     }
 

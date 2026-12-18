@@ -34,7 +34,7 @@ Přehledné a intuitivní UI, uživatelská přívětivost, použitelnost, dodr�
 | R-02 | Import nahráním JSON souboru z klienta na server. | P0, potvrzeno |
 | R-03 | Editace a mazání knih v administraci (potvrzení před smazáním doporučeno). | P1, potvrzeno |
 | R-04 | Automatická databázová migrace při startu/deploymentu. | P1, potvrzeno |
-| R-05 | Export knih do kompatibilního JSON, pokud to formát a čas dovolí. | P2, podmíněno |
+| R-05 | Export knih do kompatibilního JSON, pokud to formát a čas dovolí. | P2, backend implementován 18. 12. 2026 |
 | R-06 | Automatické idempotentní založení výchozího admina při prvním startu, heslo ze secretu. | Potvrzeno, součást zprovoznění |
 | R-07 | Odhlášení, ochrana administračních operací a bezpečné obnovení autentizace. | Potvrzeno |
 
@@ -63,4 +63,4 @@ Mimo aktuální implementaci: správa autorů, více autorů na knihu, ISBN, spr
 
 Druhá část zadání ve FileMakeru je samostatný projekt; základní rozsah známe: tabulka Knihy, seznam a detail, minimálně tři ukázkové knihy. Je nutné vyhradit jí čas před společným termínem. Rozšíření Library nesmí ohrozit povinné části obou zadání.
 
-Viz `DECISIONS.md`, `OPEN_QUESTIONS.md`, `ROADMAP.md`, `DATA_MODEL.md`.
+Viz `DECISIONS.md`, `DATA_MODEL.md`, `API_DESIGN.md`. Historie plánu: `archive/ROADMAP.md`.

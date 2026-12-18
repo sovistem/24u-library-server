@@ -2,7 +2,7 @@
 # Use a unique project, fresh volume and random local port. Never read project credentials.
 set -eu
 project="library-test-$(openssl rand -hex 5)"
-export APP_ENV=production BACKEND_PORT=0 DB_NAME=library_test DB_USERNAME=test_user
+export APP_ENV=production APP_PORT=0 DB_NAME=library_test DB_USERNAME=test_user
 DB_PASSWORD=$(openssl rand -hex 24)
 DB_ROOT_PASSWORD=$(openssl rand -hex 24)
 export DB_PASSWORD DB_ROOT_PASSWORD
@@ -10,7 +10,7 @@ export INITIAL_ADMIN_USERNAME=startup-test AUTH_TRUSTED_ORIGIN=https://library.t
 unset INITIAL_ADMIN_PASSWORD
 
 compose() {
-    docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"
+    docker compose --env-file /dev/null -f compose.yaml -f docker/backend-port.yaml -p "$project" "$@"
 }
 
 # Missing credentials must stop Compose before it creates any containers.
@@ -32,7 +32,7 @@ if ! compose run --rm --no-deps -T backend timeout 30 sh -ec '
 fi
 INITIAL_ADMIN_PASSWORD=$(openssl rand -hex 32)
 export INITIAL_ADMIN_PASSWORD
-compose up -d --wait --wait-timeout 120
+compose up -d --wait --wait-timeout 120 mariadb backend
 
 # Health checks HTTP routing. A separate query verifies the actual PHP-DI connection.
 check_backend() {
@@ -255,7 +255,7 @@ compose exec -T backend php -r '
 before=$(compose exec -T mariadb stat -c '%i:%W' /var/lib/mysql/ibdata1)
 compose down
 unset INITIAL_ADMIN_PASSWORD
-compose up -d --wait --wait-timeout 120
+compose up -d --wait --wait-timeout 120 mariadb backend
 test "$before" = "$(compose exec -T mariadb stat -c '%i:%W' /var/lib/mysql/ibdata1)"
 check_backend
 compose exec -T backend vendor/bin/phinx status

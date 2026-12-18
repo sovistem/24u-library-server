@@ -1,5 +1,5 @@
 # Library – API design
-Revize 5 | 17. 12. 2026 | REST kontrakty pro implementaci. Rozsah vychází ze schválených směrů; konkrétní názvy DTO/polí a statusy nad rámec DECISIONS.md jsou pracovní návrh, nikoli ověřená implementace. Před slice zkontrolovat OPEN_QUESTIONS.md; OpenAPI držet synchronizované.
+Revize 5 | 17. 12. 2026 | REST kontrakty pro implementaci. Rozsah vychází ze schválených směrů; konkrétní názvy DTO/polí a statusy nad rámec DECISIONS.md jsou pracovní návrh, nikoli ověřená implementace. OpenAPI (Swagger) je živá podoba kontraktu a drží se synchronizovaná.
 
 ## Konvence
 `/api`, JSON camelCase, UUID v7 jako string, UTC ISO 8601, UTF-8. `Content-Type: application/json` u JSON requestů; žádné explicitní API verzování. Chráněné endpointy: `Authorization: Bearer <accessToken>`, kromě cookie auth operací dle SECURITY.md. API nesmí přesměrovávat 401 na HTML login. `Cache-Control: no-store` u auth odpovědí. Pro diagnostiku server pro každý požadavek ve Slimu generuje nové UUID v7 a vrací ho v hlavičce `X-Request-ID`. Příchozí hodnotu vždy ignoruje. Statické cesty print/import/export před dynamickou UUID cestou. OpenAPI + Swagger UI, přístup v produkci konfigurovat.
@@ -17,7 +17,7 @@ Revize 5 | 17. 12. 2026 | REST kontrakty pro implementaci. Rozsah vychází ze s
 | PUT | /api/books/{id} | Admin | 200 detail (P1) |
 | DELETE | /api/books/{id} | Admin | 204 (P1) |
 | POST | /api/books/import | Admin | 200 výsledek |
-| GET | /api/books/export | Admin | 200 soubor (P2) |
+| GET | /api/books/export | Admin | 200 soubor (P2, implementováno 18. 12. 2026) |
 | POST | /api/auth/login | Public + CSRF | 200 token + cookie |
 | POST | /api/auth/refresh | Cookie + CSRF | 200 token + rotovaná cookie |
 | POST | /api/auth/logout | Cookie + CSRF, případně Bearer | 204 + smazání cookie |
@@ -158,7 +158,10 @@ Při souběhu dvou importů se stejnou novou knihou ji jedna transakce vloží a
 
 Při ztrátě odpovědi klient neví, zda server stihl commit. Po ručním opakování stejného souboru se již uložené knihy započtou jako duplicity a jejich obsah se nepřepíše. Souhrn proto popisuje vždy jen aktuální požadavek.
 
-### Export P2
+### Export P2 – implementováno 18. 12. 2026
+
+Implementace: `ExportBooksController`, `BookExporter` (limit počtu ověřen dotazem COUNT před načtením, velikost po serializaci), `CatalogRepository::forExport`. Odpověď má navíc `Cache-Control: no-store`. JSON je formátovaný (pretty print), bez escapování Unicode, rating zachovává desetinnou část. `GET /api/capabilities` vrací `export.enabled: true`.
+
 
 `GET /api/books/export` vyžaduje Bearer token. Sdílí filtr a řazení s tiskem a vrací všechny odpovídající knihy bez stránkování. Úspěšná odpověď:
 

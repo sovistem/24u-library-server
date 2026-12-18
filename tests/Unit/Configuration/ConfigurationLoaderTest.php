@@ -38,8 +38,10 @@ final class ConfigurationLoaderTest extends TestCase
             unlink($file);
         }
 
-        if (is_file($this->root . '/.env')) {
-            unlink($this->root . '/.env');
+        foreach (['.env', '.env.ide'] as $name) {
+            if (is_file($this->root . '/' . $name)) {
+                unlink($this->root . '/' . $name);
+            }
         }
 
         rmdir($this->root . '/config');
@@ -276,6 +278,47 @@ final class ConfigurationLoaderTest extends TestCase
         self::assertSame(3310, $configuration->database->port);
         self::assertSame('library_test', $configuration->database->name);
         self::assertSame('test_user', $configuration->database->username);
+    }
+
+    /** External database settings apply only to development and cannot replace unrelated options. */
+    public function testIdeDatabaseOverrides(): void
+    {
+        $this->copyProjectSettings();
+        file_put_contents($this->root . '/.env', "DB_NAME=original\nDB_USERNAME=test_user\nDB_PASSWORD=synthetic");
+        file_put_contents($this->root . '/.env.ide', <<<'ENV'
+            DB_HOST=127.0.0.1
+            DB_PORT=3307
+            DB_NAME=library_dev
+            DB_USERNAME=dev_user
+            DB_PASSWORD=synthetic_dev
+            APP_ENV=production
+            INITIAL_ADMIN_USERNAME=ignored
+            ENV);
+        $env = ['APP_ENV' => 'development'];
+        $loader = new ConfigurationLoader($this->root, $env);
+        $db = $loader->load()->database;
+        self::assertSame('127.0.0.1', $db->host);
+        self::assertSame(3307, $db->port);
+        self::assertSame('library_dev', $db->name);
+        self::assertSame('dev_user', $db->username);
+        self::assertSame('synthetic_dev', $db->password());
+        self::assertSame('admin', $loader->loadAdmin()->username);
+        $override = new ConfigurationLoader($this->root, $env + ['DB_PORT' => '3310']);
+        self::assertSame(3310, $override->load()->database->port);
+        foreach (['testing', 'production'] as $environment) {
+            $config = (new ConfigurationLoader($this->root, ['APP_ENV' => $environment]))->load();
+            self::assertSame('original', $config->database->name);
+        }
+    }
+
+    /** A partial external configuration must not inherit credentials from the managed database. */
+    public function testIncompleteIdeDatabaseIsRejected(): void
+    {
+        $this->copyProjectSettings();
+        file_put_contents($this->root . '/.env.ide', "DB_HOST=127.0.0.1\nDB_PORT=3306\nDB_NAME=library_dev");
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('DB_USERNAME is required in .env.ide.');
+        (new ConfigurationLoader($this->root, ['APP_ENV' => 'development']))->load();
     }
 
     /** The default production configuration must bind the option groups. */

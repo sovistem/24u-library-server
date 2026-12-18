@@ -1,5 +1,6 @@
 /vendor/
 /.idea/
 /.env
+/.env.ide
 /.phpunit.cache/
 /var/log/

@@ -2,7 +2,7 @@
 # Exercise destructive rollback only on a fresh, memory-backed MariaDB in a unique network.
 set -eu
 project="library-migrations-$(openssl rand -hex 5)"
-export DB_NAME=library_test DB_USERNAME=test_user APP_ENV=testing BACKEND_PORT=0
+export DB_NAME=library_test DB_USERNAME=test_user APP_ENV=testing
 DB_PASSWORD=$(openssl rand -hex 24)
 DB_ROOT_PASSWORD=$(openssl rand -hex 24)
 export DB_PASSWORD DB_ROOT_PASSWORD

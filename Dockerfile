@@ -28,8 +28,9 @@ COPY src/ ./src/
 COPY resources/ ./resources/
 COPY public/ ./public/
 
-# 5. Serve only public/ and keep Apache running as the container process.
+# 5. Serve only public/. The start script migrates, initializes the admin, then runs Apache.
 COPY docker/import.ini $PHP_INI_DIR/conf.d/import.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
+COPY --chmod=755 docker/start.sh /usr/local/bin/library-start
 RUN apache2ctl configtest
-CMD ["apache2-foreground"]
+CMD ["library-start"]

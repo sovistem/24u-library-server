@@ -1,6 +1,6 @@
 # Library – registr technických rozhodnutí
 
-Revize 5 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
+Revize 6 | 18. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
 
 ## 1. Stack, architektura a prostředí
 
@@ -12,7 +12,7 @@ Revize 5 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh**
 | D-04 | Migrace | Phinx, bez ORM | Potvrzeno |
 | D-05 | Frontend | Vue 3 + Vite + TypeScript, Vue Router, Pinia, Axios | Potvrzeno |
 | D-06 | Styling | Vlastní SCSS; PrimeVue | Potvrzeno; Tailwind nezavádět bez potřeby |
-| D-07 | Provoz | Apache/PHP, Docker Compose; společný origin API a UI | Potvrzeno; fyzické nastavení ověřit |
+| D-07 | Provoz | Docker Compose, Nginx/Vue, Apache/PHP a MariaDB, společný origin API a UI | Potvrzeno v D-42, implementace od 7.2 |
 | D-08 | Git | Dva samostatné veřejné repozitáře, logické commity, nezávislé verze | Potvrzeno; Compose v backendu; koordinace verzí k ověření |
 | D-09 | CI/CD | CI podle kapacity: build, testy, composer audit, npm audit (pokud npm); bez CD | Potvrzený směr, implementace otevřená |
 | D-10 | Auth | Vlastní opaque access/refresh token pair, bez podpisu, absolutní expirace | Potvrzeno |
@@ -35,13 +35,9 @@ Revize 5 | 17. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh**
 
 Jedna PHP aplikace, jedna MariaDB, žádné microservices. Logické moduly `Users`, `Auth`, `Books`, společná infrastruktura a konfigurace. Návrh struktury (přizpůsobit existujícím souborům, bez zbytečných prázdných složek): `src/Auth/`, `src/Users/`, `src/Books/`, `src/Shared/`, `src/Configuration/`, `public/index.php`, `config/`, `tests/Unit/`, `tests/Integration/`, `bin/`, adresář migrací dle Phinx konfigurace. Namespace `Library\\` → `src/` je dosavadní návrh bootstrapu; ověřit skutečný composer.json. Controllers řeší HTTP, validátory vstupy, služby use cases a transakce, repositories PDO. DI composition root při bootstrapu. Nevytvářet abstrakce bez potřeby, event bus ani generické repository. PHP klasicky zpracovává jednotlivé requesty.
 
-### Nasazení – cílový návrh
+### Nasazení
 
-- Dva sibling repozitáře, např. `library-backend/` a `library-frontend/`; názvy jsou ilustrativní. Compose v backendu s přístupem k frontend build contextu je schválený směr, ověřit až při integraci. Nevytvářet třetí repo bez důvodu.
-- Multi-stage Docker build: Node/npm sestaví frontend; Composer připraví PHP závislosti; finální Apache/PHP image obsahuje výstupy, bez Node za běhu. MariaDB v samostatném kontejneru s persistentním volume. Podpora ARM64 i AMD64 jako cíl.
-- Apache DocumentRoot `public/`; API přesměrovat do front controlleru, statický frontend obsluhovat přímo. Dev server může běžet na jiném portu; případně proxy. Nativní Apache mimo Docker není požadován; lokální PHP server je vývojový.
-- DB healthcheck, Phinx migrace, idempotentní inicializace admina, až poté Apache. Selhání zastaví start. Migrace/inicializace nikdy nespouštět při HTTP requestu. Samostatný CLI postup pro lokální vývoj.
-- Připojení DataGrip k lokálně publikované DB na loopback portu (např. 3307) je návrh; v produkci DB veřejně nevystavovat.
+Schválenou architekturu popisuje [D-42](#d-42). Zachovává dva repozitáře dle D-08, společný origin dle D-07 a podporu ARM64 i AMD64 jako cíl. Nativní Apache mimo Docker není požadován.
 
 ## 2. Datový model a duplicity
 
@@ -126,7 +122,7 @@ Závazných šest bodů v SECURITY.md §5.2. MariaDB login_attempts (5 rezervac�
 
 ## D-37 – I-03 uzavřena 17. 12. 2026
 
-**Potvrzeno všech šest bodů.** Stav implementace sleduje DEVELOPMENT_STATUS.md.
+**Potvrzeno všech šest bodů.** Historie implementace viz [archive/DEVELOPMENT_STATUS.md](archive/DEVELOPMENT_STATUS.md).
 
 1. **Přenos importu.** Administrátor odešle na `POST /api/books/import` jeden soubor v poli `file` formuláře `multipart/form-data`. Vyžaduje se Bearer access token. Obsah ověřuje server bez ohledu na název a deklarovaný MIME typ souboru. Soubor nepatří do `public/`.
 2. **Limity.** Aplikace načítá z konfigurace nejvýše 5 MiB (5 242 880 bajtů) na soubor a 1 000 položek. PHP má `upload_max_filesize=6M` a `post_max_size=8M`, Apache pro import `LimitRequestBody 7340032` (7 MiB). Rezerva pokrývá formulářovou obálku. Veřejné limity zpřístupní D-28.
@@ -150,3 +146,24 @@ Potvrzeno. Plochá struktura bez modulů, Vue Composition API a Pinia setup stor
 ## D-41 – veřejná konfigurace klienta, 17. 12. 2026
 
 Potvrzeno. Klient načte public/config.js před vstupním modulem a zpracuje window.config přes Valibot v src/externalconfig.ts (F-10). Nasazení umožní výměnu /config.js bez nového sestavení a načtení aktuální verze po obnovení stránky. Soubor je veřejný spustitelný JavaScript bez tajných údajů, zapisovatelný pouze správcem nasazení. Konfigurace serveru dle D-20 a D-23 zůstává oddělená.
+
+<a id="d-42"></a>
+## D-42 – tři kontejnery ve společném nasazení, 18. 12. 2026
+
+**Potvrzeno v kroku 7.1, implementováno ve vlně 7 (18. 12. 2026).** Nahrazuje návrh kopírovat výstup Vue do Apache. `compose.yaml` spouští `mariadb`, `backend` a `frontend`, celou sestavu startuje `sh setup.sh`. Postup sleduje [ROADMAP](archive/ROADMAP.md).
+
+| Služba | Sestavení nebo image | Odpovědnost a adresy v cílové sestavě |
+|---|---|---|
+| `frontend` | Kontext `../24u-library-client`. Node spustí `npm ci` a `npm run build`, výsledný image Nginx obsahuje `dist/`. | Jediný publikovaný port, lokálně `127.0.0.1:${APP_PORT:-8080}:80`. Nginx obsluhuje Vue a předává API službě `backend:80`. |
+| `backend` | Kontext `.` v `24u-library-server`. Composer instaluje podle `composer.lock`, za běhu Apache a PHP. | Slim přijímá cesty pod `/api`, DocumentRoot zůstává `public/`. Jediná služba s přístupem k oběma sítím. |
+| `mariadb` | `mariadb:11.8` s pojmenovaným svazkem `database` v `/var/lib/mysql`. | Dostupná backendu na `mariadb:3306`, bez publikace portu na hostiteli. |
+
+**Síť a požadavky.** Compose zůstává v backendovém repozitáři. Jedna síť propojí frontend s backendem, druhá backend s MariaDB. Prohlížeč používá veřejný origin stránky, lokálně `http://localhost:8080`. Vyměnitelný `/config.js` podle D-41 nastaví `apiOrigin` na tento origin bez přípony `/api`. Cesty `/api/…` přidávají služby klienta. Při změně veřejného portu musí souhlasit i origin pro CSRF.
+
+Nginx předá `/api` i `/api/*` beze změny cesty a dotazu, včetně autentizačních hlaviček, cookies a multipart uploadu. Odpovědi API včetně chyb zachovají stav, tělo a hlavičky. Návrat `index.html` platí jen pro klientské routy, například po obnovení `/books/{id}`. Chybějící statické soubory a API nesmějí vracet HTML aplikace. Po výměně `/config.js` musí stačit obnovení stránky.
+
+**Start a data.** Po úspěšném healthchecku MariaDB provede vstupní skript backendu migrace Phinx a idempotentní inicializaci administrátora. Při chybě zastaví start před Apache. Frontend počká na připravené API. Samotné `/api/health` neověřuje DB, při integraci ověřit také `/api/statistics`. Znovuvytvoření kontejnerů zachová data i heslo administrátora. Závislosti se instalují při sestavení, tajné údaje se předávají pouze za běhu podle [SECURITY](SECURITY.md).
+
+**Oddělený vývoj.** Vite na `localhost:10000`, PHP na `localhost:8080` a volitelná samostatná MariaDB podle `.env.ide` zůstávají podporované. Společná sestava nečte `.env.ide`; bez `.env.ide` sdílí režim IDE s Compose tentýž svazek `database`. Při současném provozu je třeba zvolit volný port. `APP_PORT` nahradil `BACKEND_PORT` (Nginx v Compose, PHP server v režimu IDE).
+
+**Doplnění při implementaci.** `PUBLIC_ORIGIN` (výchozí `http://localhost:${APP_PORT}`) je jediný zdroj veřejného originu: Compose z něj vytvoří `config.js` klienta (Compose `configs`, bez přestavby image) a předá jej backendu jako `AUTH_TRUSTED_ORIGIN`. Lokální HTTP vyžaduje `APP_ENV=development`; produkce přijme jen HTTPS origin, TLS ukončí proxy před Nginx. Vstupní skript backendu je `docker/start.sh`.

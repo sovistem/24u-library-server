@@ -8,6 +8,7 @@ use Library\Controllers\CapabilitiesController;
 use Library\Controllers\CatalogController;
 use Library\Controllers\CreateBookController;
 use Library\Controllers\DeleteBookController;
+use Library\Controllers\ExportBooksController;
 use Library\Controllers\HealthController;
 use Library\Controllers\ImportBooksController;
 use Library\Controllers\LoginController;
@@ -34,6 +35,7 @@ final class Routes
         $routes->post('/api/books', CreateBookController::class)->add(AuthenticationMiddleware::class);
         $routes->get('/api/books/print', [CatalogController::class, 'printList']);
         $routes->post('/api/books/import', ImportBooksController::class)->add(AuthenticationMiddleware::class);
+        $routes->get('/api/books/export', ExportBooksController::class)->add(AuthenticationMiddleware::class);
         $routes->get('/api/books/{id}', [CatalogController::class, 'detail']);
         $routes->put('/api/books/{id}', UpdateBookController::class)->add(AuthenticationMiddleware::class);
         $routes->delete('/api/books/{id}', DeleteBookController::class)->add(AuthenticationMiddleware::class);

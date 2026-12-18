@@ -40,6 +40,16 @@ final class ConfigurationLoader
     {
         $local = $this->loadDotenv();
         $environment = $this->resolveEnvironment($local);
+        if ($environment === Environment::Development && is_file($this->projectRoot . '/.env.ide')) {
+            // Never mix an external database address with Compose credentials.
+            $ide = $this->loadDotenv('.env.ide');
+            foreach (['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD'] as $name) {
+                if (!isset($ide[$name]) || trim($ide[$name]) === '') {
+                    throw new ConfigurationException("$name is required in .env.ide.");
+                }
+                $local[$name] = $ide[$name];
+            }
+        }
         $settings = $this->loadYamlSettings($environment);
 
         $origin = $this->environmentValue('AUTH_TRUSTED_ORIGIN', $local);
@@ -205,17 +215,17 @@ final class ConfigurationLoader
     /**
      * @return array<string, string|null> Local values only, without modifying globals.
      */
-    private function loadDotenv(): array
+    private function loadDotenv(string $filename = '.env'): array
     {
-        if (!file_exists($this->projectRoot . '/.env')) {
+        if (!file_exists($this->projectRoot . '/' . $filename)) {
             return [];
         }
 
         try {
-            return Dotenv::createArrayBacked($this->projectRoot)->load();
+            return Dotenv::createArrayBacked($this->projectRoot, $filename)->load();
         } catch (DotenvException) {
             // Parser exceptions may contain a line with credentials.
-            throw new ConfigurationException('Unable to load .env.');
+            throw new ConfigurationException("Unable to load $filename.");
         }
     }
 

@@ -1,0 +1,8 @@
+# Backend-only mode (sh setup.sh --backend) and backend tests: publish Apache directly, without the frontend.
+services:
+  backend:
+    environment:
+      # Empty = use the YAML list (development trusts localhost:8080 and Vite on localhost:10000).
+      AUTH_TRUSTED_ORIGIN: ${AUTH_TRUSTED_ORIGIN:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"

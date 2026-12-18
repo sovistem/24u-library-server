@@ -5,6 +5,7 @@ namespace Library\Logging;
 
 use Library\Auth\LoginLimitException;
 use Library\Books\DuplicateBookException;
+use Library\Books\ExportLimitException;
 use Library\Books\ImportDeadlockException;
 use Library\Http\BearerAuthenticationException;
 use Library\Http\ValidationException;
@@ -27,7 +28,7 @@ final class HttpErrorHandler extends ErrorHandler
         if ($this->exception instanceof DuplicateBookException) {
             return 409;
         }
-        if ($this->exception instanceof ValidationException) {
+        if ($this->exception instanceof ValidationException || $this->exception instanceof ExportLimitException) {
             return 422;
         }
 
@@ -86,7 +87,7 @@ final class HttpErrorHandler extends ErrorHandler
                     $this->request->getUri()->getPath() === '/api/auth/logout' => 'AUTH_SESSION_CONFLICT',
                     default => 'HTTP_409',
                 },
-                422 => 'VALIDATION_FAILED',
+                422 => $this->exception instanceof ExportLimitException ? 'EXPORT_LIMIT_EXCEEDED' : 'VALIDATION_FAILED',
                 500 => 'INTERNAL_SERVER_ERROR',
                 default => 'HTTP_' . $this->statusCode,
             },

@@ -1,5 +1,5 @@
 # Library – bezpečnostní návrh
-Revize 4 | 17. 12. 2026. Schválený kontrakt zahrnuje I-01.
+Revize 5 | 18. 12. 2026. Schválený kontrakt zahrnuje I-01.
 
 ## Identity a hesla
 Jeden výchozí admin, users + user_credentials, žádná registrace, role, is_active ani OIDC. Argon2id password_hash/password_verify, automatický salt, bez pepperu; password_needs_rehash dle potřeby. Ověřit podporu image. Inicializace po migracích v transakci, heslo runtime env, existující účet nepřepisovat. Obecné sdělení „Přihlášení se nezdařilo“ bez rozlišení neznámého uživatele a špatného hesla; použít dummy hash ověření u neznámého uživatele pro omezení timing rozdílů. Všechny admin operace autorizuje middleware na serveru.
@@ -32,7 +32,7 @@ Login valid/invalid/generic/rate limit a paralelní pokusy; chybějící/expired
 
 ## 5.2 – schválený kontrakt I-01 (17. 12. 2026)
 
-Majitel schválil všech šest bodů. Stav implementace viz DEVELOPMENT_STATUS.md.
+Majitel schválil všech šest bodů. Historie implementace viz [archive/DEVELOPMENT_STATUS.md](archive/DEVELOPMENT_STATUS.md).
 
 1. **Limit přihlášení.** Po kontrole CSRF a vstupu povolit 5 neúspěšných nebo probíhajících pokusů za klouzavých 60 s na IP. Čas měřit od rezervace podle UTC databáze. Tabulka `login_attempts` má UUID v7 jako PK, normalizovanou IP ve VARBINARY(16), čas DATETIME(6), indexy (ip, čas) a (čas). Při výběru IP použít REMOTE_ADDR, hlavičky proxy jen po samostatném nastavení důvěryhodné proxy. Pod krátkým MariaDB GET_LOCK pro databázi a danou IP spočítat neexpirované rezervace a případně vložit jednu v autocommitu. Zámek uvolnit ve finally před Argon2id. Při chybě úložiště či zámku vrátit 503, ověření nespouštět. Úspěch odstraní jen vlastní rezervaci, chyba ji nechá doběhnout. Šestý pokus vrátí 429 a Retry-After v celých sekundách do vypršení nejstarší rezervace (zaokrouhlit nahoru, min. 1), další řádek nevytváří. Zpřístupnit Retry-After přes dev CORS. Při pokusech průběžně mazat po nejvýše 100 expirovaných řádcích. Bez provozu mohou fyzicky zůstat déle. Bez IP v auth_sessions a v aplikačních logách. Pro neznámé jméno použít náhradní Argon2id ověření, stejnou 401 LOGIN_FAILED a stejný limit. Výhodou je sdílení mezi procesy a přežití restartu. Nevýhodou je dočasné omezení celé NAT adresy, uchování IP a slabší ochrana při střídání IP. Alternativní tvrdý limit účtu umožňuje zablokovat jediného správce všem.
 2. **CSRF.** Pro POST login, refresh a logout vyžadovat X-CSRF-Protection: 1 a přesný důvěryhodný Origin. Jen při chybějícím Origin lze použít origin z Referer. Neplatný, cizí či null Origin nelze přebít přes Referer. Při selhání 403 před změnou relace i cookie. Samostatný seznam důvěryhodných originů v konfiguraci i při vypnutém CORS. Nepřebírat hodnotu z Host. OPTIONS obsloužit před kontrolami. Zápisy knih jen s Bearer. Bez dalšího CSRF tokenu, ale klienti včetně CLI musí poslat hlavičky.
@@ -77,3 +77,14 @@ POST /api/auth/logout používá CsrfMiddleware i bez platných přihlašovacíc
 
 - Přidání, import, úprava i smazání knih vyžadují platný access token v hlavičce Authorization. BookAdministrationTest ověřuje všechny čtyři cesty po expiraci access tokenu, po rotaci a po odhlášení. Refresh token použitý jako Bearer i starý access token s platnou refresh cookie vedou k 401 s výzvou Bearer a katalog zůstává beze změny.
 - Nový access token po rotaci umožní všechny čtyři zápisy. Test kontroluje, že Monolog nezaznamenal testovací tokeny, názvy ani anotace. Přidání, úprava a smazání zaznamenávají ID uživatele a knihy. U importu ověřuje ImportBooksTest ID uživatele a souhrnné počty.
+
+## Společné nasazení za Nginx – požadavky pro 7.3 až 7.9
+
+Cílovou architekturu popisuje [D-42](DECISIONS.md#d-42). Následující body čekají na implementaci a ověření.
+
+- Z hostitele zpřístupnit pouze Nginx. Přístup k MariaDB má v sestavě pouze backend. Veřejný `config.js` smí obsahovat pouze veřejné hodnoty dle D-41. Do kontextů sestavení nezahrnovat místní soubory s hesly včetně `.env.ide`.
+- MariaDB při inicializaci dostane vlastní root heslo. Backend dostane údaje aplikačního účtu a při prvním založení administrátora jeho heslo. Po založení odebrat inicializační heslo a znovu vytvořit backend bez něj. Frontend žádné z těchto údajů nepotřebuje.
+- Klient i API používají stejný veřejný origin. V produkci ponechat CORS vypnutý a pro CSRF nastavit přesný HTTPS origin v `AUTH_TRUSTED_ORIGIN`. Pro lokální HTTP platí stávající výjimka pouze v development. Společný origin neruší kontrolu CSRF.
+- Přes proxy ověřit předání `Origin`, `Referer`, `X-CSRF-Protection`, `Authorization`, `Cookie` a zpětně `Set-Cookie`, `Cache-Control`, `Retry-After` a `X-Request-ID`. Citlivé hodnoty nesmí skončit v logu. Odpovědi autentizace se nesmějí ukládat do cache.
+- Limit přihlášení dnes používá `REMOTE_ADDR`. Za Nginx může více uživatelů sdílet stejný limit. V 7.8 ověřit chování i při podvržených hlavičkách. Zpracování přeposlané IP vyžaduje samostatné nastavení důvěryhodné proxy podle §5.2.
+- U importu podle D-37 musí projít i soubor 5 MiB s multipart obálkou. Ověřit hranici požadavku 7 MiB, odpověď 413 a zachování chyb API. Proxy nesmí zaměnit chybu za HTML klienta.

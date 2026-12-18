@@ -4,7 +4,7 @@ Platí pro backend i frontend; přizpůsobuj kroky konkrétnímu repozitáři. R
 
 ## 1. Zdroj pravdy a rozsah práce
 
-Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`, `docs/ROADMAP.md`, `docs/DATA_MODEL.md` (pokud jsou v kořeni, použij kořenové soubory). Také `docs/API_DESIGN.md`, `docs/SECURITY.md`, `docs/UX_DESIGN.md` a `DEVELOPMENT_STATUS.md`. Prostuduj aktuální README, composer.json/lock nebo package.json/lock, stávající kód, testy a `git status`. Nepředpokládej, že schválený návrh již existuje v kódu.
+Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs/DATA_MODEL.md` (plán a pracovní log jsou archivované v `docs/archive/`) (pokud jsou v kořeni, použij kořenové soubory). Také `docs/API_DESIGN.md`, `docs/SECURITY.md`, `docs/UX_DESIGN.md` a `DEVELOPMENT_STATUS.md`. Prostuduj aktuální README, composer.json/lock nebo package.json/lock, stávající kód, testy a `git status`. Nepředpokládej, že schválený návrh již existuje v kódu.
 
 - Požadavky zadavatele mají přednost; potvrzená rozhodnutí neměň bez souhlasu majitele. Otevřenou otázku neuzavírej odhadem. Pokud je blokující, navrhni možnosti a požádej o rozhodnutí; jinak pokračuj nezávislou částí.
 - Implementuj pouze zadaný krok/vertical slice. Nevyvíjej celou aplikaci ani další moduly bez pověření. KISS, YAGNI, DRY, SOLID přiměřeně rozsahu; žádné enterprise frameworky navíc.
@@ -61,6 +61,6 @@ Před změnou čti aktuální `docs/REQUIREMENTS.md`, `docs/DECISIONS.md`, `docs
 Tyto instrukce nepovolují obcházet oprávnění nástroje ani automaticky provádět externí akce. Pokud agent neumí AGENTS.md automaticky načíst, předej mu odkaz na soubor v zadání nebo jej nastav jako projektové instrukce podle konkrétního nástroje.
 
 ## Předávání kontextu
-Po každém úkolu aktualizuj vlastní DEVELOPMENT_STATUS.md: změny, přesné výsledky příkazů, neověřené kroky, blockery a další slice. Nezapisuj secrets ani citlivé logy. Společné docs jsou v backendu, nevytvářej druhou autoritativní kopii. Pokud se dokumenty a kód rozcházejí, popiš konflikt.
+Po každém úkolu aktualizuj `docs/archive/DEVELOPMENT_STATUS.md`: změny, přesné výsledky příkazů, neověřené kroky, blockery a další slice. Nezapisuj secrets ani citlivé logy. Společné docs jsou v backendu, nevytvářej druhou autoritativní kopii. Pokud se dokumenty a kód rozcházejí, popiš konflikt.
 
 Backendový agent: pracuj primárně v tomto repo. Frontend měň pouze na explicitní pokyn. Při Docker práci vysvětli každý krok, příkaz, vrstvy, sítě a volumes.

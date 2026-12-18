@@ -23,9 +23,7 @@ final readonly class CatalogRepository
     public function page(CatalogQuery $query): array
     {
         [$where, $values] = $this->filter($query->search);
-        $count = $this->db->prepare("SELECT COUNT(*) FROM books $where");
-        $count->execute($values);
-        $total = (int) $count->fetchColumn();
+        $total = $this->count($query->search);
 
         return ['items' => $this->items($query, $where, $values, paginate: true), 'pagination' => [
             'page' => $query->page,
@@ -42,17 +40,55 @@ final readonly class CatalogRepository
         return $this->items($query, $where, $values, paginate: false);
     }
 
-    private function items(CatalogQuery $query, string $where, array $values, bool $paginate): array
+    public function count(string $search): int
+    {
+        [$where, $values] = $this->filter($search);
+        $count = $this->db->prepare("SELECT COUNT(*) FROM books $where");
+        $count->execute($values);
+
+        return (int) $count->fetchColumn();
+    }
+
+    /** Return matching books in catalog order as import items (BookWrite), without IDs and timestamps. */
+    public function forExport(CatalogQuery $query): array
+    {
+        [$where, $values] = $this->filter($query->search);
+        $rows = $this->db->prepare(<<<SQL
+            SELECT title, author_given_names, author_family_name, publication_year, annotation, rating
+            FROM books $where ORDER BY {$this->orderBy($query)}, id ASC
+            SQL);
+        $rows->execute($values);
+        $books = [];
+        foreach ($rows as $row) {
+            $books[] = [
+                'title' => $row['title'],
+                'author' => ['givenNames' => $row['author_given_names'], 'familyName' => $row['author_family_name']],
+                'publicationYear' => (int) $row['publication_year'],
+                'annotation' => $row['annotation'],
+                'rating' => $row['rating'] === null ? null : (float) $row['rating'],
+            ];
+        }
+
+        return $books;
+    }
+
+    /** Sort columns come from an allowlist only; ID keeps equal values in a stable order. */
+    private function orderBy(CatalogQuery $query): string
     {
         $direction = $query->sortDirection === 'desc' ? 'DESC' : 'ASC';
-        $order = match ($query->sortBy) {
+
+        return match ($query->sortBy) {
             'title' => "title $direction",
             'author' => "author_family_name $direction, author_given_names $direction",
             'publicationYear' => "publication_year $direction",
         };
+    }
+
+    private function items(CatalogQuery $query, string $where, array $values, bool $paginate): array
+    {
         $sql = <<<SQL
             SELECT id, title, author_given_names, author_family_name, publication_year, rating
-            FROM books $where ORDER BY $order, id ASC
+            FROM books $where ORDER BY {$this->orderBy($query)}, id ASC
             SQL;
         if ($paginate) {
             $sql .= ' LIMIT ? OFFSET ?';

@@ -59,7 +59,7 @@ Pokud FileMaker vyžaduje více času, odložit P2 a potom nepovinné P1 UI/CRUD
 - [ ] Serverové stránkování, smart search, overlay Drawer, i18n a responzivní layout.
 
 ### P2 – pouze při kapacitě
-- [ ] Export kompatibilního JSON a round-trip test.
+- [x] Export kompatibilního JSON a round-trip test (18. 12. 2026, D-37).
 - [ ] CI build, testy, composer audit a npm audit (pokud npm), build metadata.
 - [ ] Frontend unit/e2e testy, zátěžové testy k6 (návrh).
 - [ ] Storybook pro vlastní komponenty, další UX vylepšení po dokončení povinných funkcí.
@@ -90,7 +90,24 @@ Pokud FileMaker vyžaduje více času, odložit P2 a potom nepovinné P1 UI/CRUD
 | 6.10 | Souhrnná kontrola administrátorských endpointů | Hotovo |
 | 6.11 | Veřejný GET /api/statistics pro panel na domovské stránce (D-38) | Hotovo |
 
-Export JSON přes GET /api/books/export zůstává volitelný P2. Přenos a limity jsou schválené v D-37.
+Export JSON přes GET /api/books/export (P2) je implementován 18. 12. 2026 podle D-37. Klientské tlačítko exportu zbývá.
+
+### Sedmá vlna backendu – společné nasazení, 18. 12. 2026
+
+*Obnoveno do archivu z posledního commitu a doplněno podle stavu na konci vlny.*
+
+| Krok | Obsah | Stav |
+|---|---|---|
+| 7.1 | Architektura tří kontejnerů, [D-42](../DECISIONS.md#d-42) a návaznost na klienta | Hotovo |
+| 7.2 | Dockerfile klienta, npm ci, sestavení Vue a předání dist do Nginx | Hotovo (Dockerfile již v klientu) |
+| 7.3 | Nginx, proxy pro API, Vue Router a veřejný config.js | Hotovo (config.js z Compose) |
+| 7.4 | Vstupní skript backendu pro migrace, inicializaci admina a Apache | Hotovo (docker/start.sh) |
+| 7.5 | Compose, dvě sítě, databázový svazek a kontroly připravenosti | Hotovo |
+| 7.6 | APP_PORT, veřejný origin, provozní proměnné a tajné údaje | Hotovo (APP_PORT, PUBLIC_ORIGIN, CLIENT_DIR) |
+| 7.7 | Spuštění celé sestavy přes setup.sh při zachování lokálního režimu | Hotovo (`--dev`, `--backend`) |
+| 7.8 | Integrační testy přes Nginx | Hotovo (tests/Docker/stack.sh) |
+| 7.9 | Čistá instalace, restart a ověření dat i účtu | Hotovo pro čistou kopii backendu; čistý git clone klienta neověřen |
+| 7.10 | Finální dokumentace a předání | Hotovo; klientský README sladit |
 
 ## 5. Tematická vlákna a pravidla práce
 
@@ -102,4 +119,4 @@ Krátký termín, nový FileMaker, kompatibilita PHP 8.6 a balíčků, složitos
 
 ## Aktualizace frontendu 17. 12. 2026
 
-FileMaker je podle vlastníka dokončen. Pro frontend platí D-39 a D-40. Podrobný plán jedenácti vln a jejich aktuální stav vede klient v [DEVELOPMENT_STATUS.md](../../24u-library-client/docs/DEVELOPMENT_STATUS.md) při sourozeneckém checkoutu. Zbývá společný build a ověření instalace.
+FileMaker je podle vlastníka dokončen. Pro frontend platí D-39 a D-40. Podrobný plán jedenácti vln a jejich aktuální stav vede klient v [DEVELOPMENT_STATUS.md](../../../24u-library-client/docs/DEVELOPMENT_STATUS.md) při sourozeneckém checkoutu. Zbývá společný build a ověření instalace.

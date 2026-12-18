@@ -54,7 +54,7 @@ final readonly class CapabilitiesController
                 'maxFileSizeBytes' => $this->import->maxFileSizeBytes,
                 'maxItems' => $this->import->maxItems,
             ],
-            'export' => ['enabled' => false],
+            'export' => ['enabled' => true],
         ], JSON_THROW_ON_ERROR));
 
         return $response->withHeader('Content-Type', 'application/json');
