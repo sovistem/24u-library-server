@@ -61,6 +61,8 @@ echo 'ok   config.js contains the public origin'
 
 # API pass-through, including errors that must stay JSON (not the app shell).
 expect 'statistics' "$(curl -fsS "$origin/api/statistics")" '{"totalBooks":0}'
+# A file extension under /api must still reach the backend, not the static-file rule.
+expect 'API path with extension' "$(probe "$origin/api/openapi.json")" '200 application/json*'
 expect 'unknown API path' "$(probe "$origin/api/missing")" '404 application/problem+json*'
 expect 'validation error' "$(probe "$origin/api/books?pageSize=1000")" '422 application/problem+json*'
 expect 'write without token' "$(probe -X POST "$origin/api/books")" '401 application/problem+json*'
