@@ -20,8 +20,13 @@ cleanup() {
         wait "$server" 2>/dev/null || true
     fi
     if [ -f .env ]; then
-        docker compose down
-        echo "Retained volume: ${project}_database"
+        # Remove the volume and built images unless KEEP_TEST_VOLUME=1 is set for debugging.
+        if [ "${KEEP_TEST_VOLUME:-}" = 1 ]; then
+            docker compose down
+            echo "Retained volume: ${project}_database"
+        else
+            docker compose down -v --rmi local
+        fi
     fi
     cd /
     rm -rf "$work"

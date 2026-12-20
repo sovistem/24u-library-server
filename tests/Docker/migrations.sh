@@ -21,7 +21,7 @@ services:
 YAML
 }
 
-trap 'compose down' EXIT
+trap 'compose down --rmi local' EXIT
 compose up -d --wait --wait-timeout 90 mariadb
 compose build backend
 # Check actual tables as well as Phinx history after each operation.

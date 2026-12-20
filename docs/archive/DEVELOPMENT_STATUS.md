@@ -522,3 +522,10 @@ php -r 'require "vendor/autoload.php"; new Library\Configuration\Options\AppOpti
 6. Přidání knihy a import se sdílenou validací, následně integrace UI a test čisté instalace.
 
 Externí otázky jsou uzavřené. Zbývá ověřit čistou instalaci, Docker a frontend. Kód, komentáře a README psát anglicky, používat čitelné názvy a jednoduché postupy.
+
+## Test cleanup – 20. 12. 2026
+
+- `tests/Docker/compose.sh`, `stack.sh`, `setup.sh`: cleanup now runs `compose down -v --rmi local` (removes the test volume and built image). `KEEP_TEST_VOLUME=1` keeps the volume for debugging and prints its name.
+- `tests/Docker/migrations.sh`: tmpfs DB, now also `--rmi local`.
+- One-time cleanup: removed 36 orphaned `library-(test|setup|stack)-*_database` volumes (~5.9 GB) and 505 MB of build cache; the dev volume `24u-library-server_database` was kept.
+- Verified: `sh tests/Docker/compose.sh` and `sh tests/Docker/stack.sh` → exit 0; afterwards no test volume, image (backend + frontend) or network remains. `setup.sh`, `migrations.sh` were only syntax-checked (`sh -n`) after the change, not run.

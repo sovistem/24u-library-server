@@ -19,7 +19,8 @@ if (unset DB_ROOT_PASSWORD; compose config -q) 2>/dev/null; then
     exit 1
 fi
 compose config -q
-trap 'compose down' EXIT
+# Remove the volume and built image unless KEEP_TEST_VOLUME=1 is set for debugging.
+trap 'if [ "${KEEP_TEST_VOLUME:-}" = 1 ]; then compose down; echo "Retained volume: ${project}_database"; else compose down -v --rmi local; fi' EXIT
 compose up -d --wait --wait-timeout 120 mariadb
 compose build backend
 # A fresh database must refuse to start Apache without the first password.
@@ -274,4 +275,4 @@ compose exec -T backend php -r '
     $statistics = json_decode(file_get_contents("http://127.0.0.1/api/statistics"), true, flags: JSON_THROW_ON_ERROR);
     exit($stored === $titles && $statistics === ["totalBooks" => count($titles)] ? 0 : 1);
 ' < examples/books.json
-echo "Compose smoke test passed. Retained volume: ${project}_database"
+echo "Compose smoke test passed."

@@ -21,8 +21,13 @@ compose() {
 }
 cleanup() {
     rm -f "$jar"
-    compose down
-    echo "Retained volume: ${project}_database"
+    # Remove the volume and built images unless KEEP_TEST_VOLUME=1 is set for debugging.
+    if [ "${KEEP_TEST_VOLUME:-}" = 1 ]; then
+        compose down
+        echo "Retained volume: ${project}_database"
+    else
+        compose down -v --rmi local
+    fi
 }
 trap cleanup EXIT
 
