@@ -2,6 +2,7 @@
     "name": "msova/24u-library-server",
     "description": "Library REST API",
     "type": "project",
+    "license": "proprietary",
     "autoload": {
         "psr-4": {
             "Library\\": "src/"
@@ -38,6 +39,14 @@
     },
     "scripts": {
         "test": "@php vendor/bin/phpunit",
-        "analyse": "@php vendor/bin/phpstan analyse --memory-limit=1G"
+        "analyse": "@php vendor/bin/phpstan analyse --memory-limit=1G",
+        "lint": "find src bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null",
+        "check": [
+            "@composer validate --strict",
+            "@lint",
+            "@analyse",
+            "@test",
+            "@composer audit"
+        ]
     }
 }

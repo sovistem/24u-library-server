@@ -568,3 +568,9 @@ Externí otázky jsou uzavřené. Zbývá ověřit čistou instalaci, Docker a f
 - Regression found and fixed: the earlier `TokenPair::secondsUntil()` simplification subtracted whole-second timestamps and could round a lifetime up by 1 s (e.g. 07:59:59.999999 → 08:00:00 gave 1), violating SECURITY.md "Max-Age zaokrouhlit dolů". Now rounds down via integer seconds with a microsecond borrow; new `TokenPairTest::testSecondsUntilRoundsDown`.
 - Docs updated: README (request-ID attribute constant, how error codes are chosen and `ApiProblemException`, PHPStan in the stack list), API_DESIGN (expiresIn is 900 by default, rounded down from the DB issue time), DECISIONS revision 7 (D-21 clarification, new D-43 PHPStan).
 - Verified: `composer analyse` → No errors; `vendor/bin/phpunit` → OK (185 tests, 780 assertions); `vendor/bin/phpunit tests/Http` → OK (6 tests); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions); `sh tests/Docker/compose.sh` → exit 0; `sh tests/Docker/stack.sh` → exit 0 (19 checks ok); `composer audit` → no advisories.
+
+## Check script – 22. 12. 2026
+
+- `composer.json`: `"license": "proprietary"` (clears the `composer validate --strict` warning); new scripts `lint` (`php -l` over src, bin, public, tests) and `check` (validate → lint → analyse → test → audit). README documents `composer check`.
+- Verified: `composer check` → valid, lint OK, PHPStan No errors, PHPUnit OK (185 tests, 780 assertions), no advisories; `composer lint` on a deliberately broken temporary file → exit 1 (file removed).
+- Information only, not adopted: PHPStan level 8 reports 269 findings (103 src, 166 tests), mostly `PDOStatement|false`, untyped YAML values in `ConfigurationLoader` and missing array value types. D-43 (level 5) is unchanged.

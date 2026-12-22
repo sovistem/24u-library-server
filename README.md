@@ -382,23 +382,24 @@ Under `logging.request`, `enabled` controls the info-level completion record. It
 
 ## Tests and checks
 
-[phpunit.xml](phpunit.xml) loads Composer's autoloader, discovers the `Unit` suite in `tests/Unit` and stores PHPUnit's cache in the ignored `.phpunit.cache/` directory. Tests use temporary directories and synthetic credentials. One test runs in a child process to isolate changes to process variables.
+### Composer scripts
 
-```sh
-composer test
-vendor/bin/phpunit
-composer test -- --filter ConfigurationLoaderTest
-vendor/bin/yaml-lint config
-composer validate
-```
+Defined in [composer.json](composer.json) under `scripts`. Run them from the project root after `composer install` (they need the dev dependencies). Extra arguments go after `--`.
 
-Static analysis runs PHPStan at level 5 over `src`, `tests`, `bin` and `public` ([phpstan.neon](phpstan.neon)). Level 5 checks types, nulls and unknown methods; higher levels would additionally require array value types on every signature. PHPStan is a dev dependency and is not installed in the Docker image.
+| Command | What it does | When to use it |
+|---|---|---|
+| `composer test` | Runs PHPUnit (`vendor/bin/phpunit`) with [phpunit.xml](phpunit.xml). | After every code change. Narrow it with `composer test -- --filter ConfigurationLoaderTest`. |
+| `composer analyse` | Runs PHPStan at level 5 over `src`, `tests`, `bin` and `public` ([phpstan.neon](phpstan.neon)). Finds wrong types, possible nulls and unknown methods without running the code, similar to compiler errors in C# or `tsc` in the Vue client. | Before committing. |
+| `composer lint` | Runs `php -l` on every `.php` file. Catches only syntax errors and fails on the first broken file. | Quick sanity check; PHPStan covers more. |
+| `composer check` | Runs, in order: `composer validate --strict`, `lint`, `analyse`, `test`, `composer audit`. Stops at the first failure. | Before a commit or release: the single "is everything green?" command. |
 
-```sh
-composer analyse
-```
+Composer's own commands used by `check` can also be run separately: `composer validate --strict` checks `composer.json` and that `composer.lock` matches it, and `composer audit` checks locked dependencies against published security advisories.
 
-The first two commands run the same suite. Use the filter to focus on file loading, environment precedence and typed configuration. Run `composer audit --locked` separately to check dependency advisories.
+### PHPUnit
+
+[phpunit.xml](phpunit.xml) loads Composer's autoloader, discovers the `Unit` suite in `tests/Unit` and stores PHPUnit's cache in the ignored `.phpunit.cache/` directory. Tests use temporary directories and synthetic credentials. One test runs in a child process to isolate changes to process variables. `composer test` and `vendor/bin/phpunit` run the same suite. Validate the YAML configuration with `vendor/bin/yaml-lint config`.
+
+PHPStan is a dev dependency and is not installed in the Docker image. Level 5 is a deliberate choice (D-43): higher levels would additionally require array value types on every signature.
 
 ### Docker tests
 
