@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Library\Tests\Integration;
 
+use Library\Database\Transaction;
 use Library\Configuration\Options\AdminOptions;
 use Library\Database\PdoFactory;
 use Library\Tests\Support\IntegrationDatabase;
+use Library\Tests\Support\UuidAssertions;
 use Library\Users\AdminInitializer;
 use Library\Users\AdminRepository;
 use PDO;
@@ -24,7 +26,7 @@ final class AdminInitializerTest extends TestCase
     protected function setUp(): void
     {
         $this->db = PdoFactory::create(IntegrationDatabase::options());
-        $this->initializer = new AdminInitializer($this->db, new AdminRepository($this->db));
+        $this->initializer = new AdminInitializer(new Transaction($this->db), new AdminRepository($this->db));
     }
 
     /** Remove committed test data, including credentials through the foreign key. */
@@ -42,7 +44,7 @@ final class AdminInitializerTest extends TestCase
         $this->initializer->initialize(new AdminOptions('startup-test', 'Test', 'Admin', $password));
         $sql = 'SELECT * FROM users JOIN user_credentials ON user_id = id';
         $row = $this->db->query($sql)->fetch();
-        self::assertSame(7, Uuid::fromString($row['id'])->getFields()->getVersion());
+        UuidAssertions::assertVersion7($row['id']);
         self::assertSame('argon2id', password_get_info($row['password_hash'])['algoName']);
         self::assertTrue(password_verify($password, $row['password_hash']));
 
@@ -96,7 +98,7 @@ final class AdminInitializerTest extends TestCase
                 return parent::prepare($query, $options);
             }
         };
-        $initializer = new AdminInitializer($db, new AdminRepository($db));
+        $initializer = new AdminInitializer(new Transaction($db), new AdminRepository($db));
         try {
             $initializer->initialize(new AdminOptions('startup-test', 'Test', 'Admin', bin2hex(random_bytes(32))));
             self::fail('Expected the credential insert to fail.');

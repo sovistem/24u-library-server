@@ -5,13 +5,13 @@ namespace Library\Controllers;
 
 use Library\Auth\SessionService;
 use Library\Configuration\Options\LoginOptions;
+use Library\Http\ApiProblemException;
 use Library\Http\BearerToken;
 use Library\Http\TokenResponse;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Schema;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Slim\Exception\HttpException;
 
 final readonly class LogoutController
 {
@@ -47,7 +47,7 @@ final readonly class LogoutController
         // A malformed cookie is still present and must not trigger Bearer fallback.
         $refresh = is_string($cookie) || $cookie === null ? $cookie : '';
         if (!$this->sessions->logout($refresh, BearerToken::fromRequest($request))) {
-            throw new HttpException($request, code: 409);
+            throw new ApiProblemException($request, 409, 'AUTH_SESSION_CONFLICT');
         }
 
         return TokenResponse::clear($response, $this->options);

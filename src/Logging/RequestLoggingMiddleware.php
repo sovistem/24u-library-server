@@ -13,6 +13,9 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class RequestLoggingMiddleware implements MiddlewareInterface
 {
+    public const string REQUEST_ID = 'requestId';
+    public const string LOG_CONTEXT = 'requestLogContext';
+
     public function __construct(
         private LoggingOptions $options,
         private LoggerInterface $logger
@@ -24,8 +27,8 @@ final readonly class RequestLoggingMiddleware implements MiddlewareInterface
         $startedAt = hrtime(true);
         $requestId = Uuid::uuid7()->toString();
         $context = $this->options->includeRequestId ? ['requestId' => $requestId] : [];
-        $request = $request->withAttribute('requestId', $requestId)
-            ->withAttribute('requestLogContext', $context);
+        $request = $request->withAttribute(self::REQUEST_ID, $requestId)
+            ->withAttribute(self::LOG_CONTEXT, $context);
 
         $response = $handler->handle($request);
 

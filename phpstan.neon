@@ -1,0 +1,9 @@
+# Static analysis: run with `composer analyse`. Level 5 checks types, nulls and unknown
+# methods/properties without requiring array value types on every signature (level 6+).
+parameters:
+    level: 5
+    paths:
+        - src
+        - tests
+        - bin
+        - public

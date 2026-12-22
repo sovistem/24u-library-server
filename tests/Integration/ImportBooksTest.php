@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Tests\Integration;
 
+use DI\Container;
 use Library\Auth\SessionService;
 use Library\Auth\TokenPair;
 use Library\Bootstrap\ApplicationFactory;
@@ -275,7 +276,11 @@ final class ImportBooksTest extends TestCase
             }
         };
         $db->driverCode = $driverCode;
-        $app->getContainer()->set(PDO::class, $db);
+        $container = $app->getContainer();
+        if (!$container instanceof Container) {
+            self::fail('Expected the PHP-DI container.');
+        }
+        $container->set(PDO::class, $db);
         $handler = new TestHandler();
         $app->getContainer()->get(LoggerInterface::class)->setHandlers([$handler]);
         $response = $app->handle($this->request([$this->book('Duna'), $this->book('Hobit')]));

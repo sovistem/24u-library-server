@@ -7,6 +7,10 @@ use Library\Http\ValidationException;
 use Respect\Validation\ValidatorBuilder as V;
 use stdClass;
 
+/**
+ * Respect/Validation handles type and length checks (D-21). Plain PHP covers what it cannot express
+ * directly: the 0.5 rating step, finite numbers and JSON object vs. array.
+ */
 final class BookWriteValidator
 {
     /** Validate one decoded JSON value, keeping objects distinct from arrays. */
@@ -22,6 +26,9 @@ final class BookWriteValidator
             $errors['book'] = ['UNKNOWN_FIELD'];
         }
 
+        // Stay defined even when author is invalid; validation errors are thrown before they are used.
+        $givenNames = '';
+        $familyName = '';
         $title = $this->identityText($book->title ?? null, 'title', $errors);
         $author = $book->author ?? null;
         if (!$author instanceof stdClass) {

@@ -6,7 +6,6 @@ namespace Library\Controllers;
 use Library\Books\BookExporter;
 use Library\Books\CatalogQuery;
 use OpenApi\Spec as OA;
-use OpenApi\Spec\Parameter\Query;
 use OpenApi\Spec\Schema;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,9 +25,9 @@ final readonly class ExportBooksController
         tags: ['Books'],
         security: [new OA\Security\Requirement(scheme: 'bearerAuth')],
         parameters: [
-            new Query(name: 'search', schema: new Schema(type: 'string', maxLength: 255)),
-            new Query(name: 'sortBy', schema: new Schema(type: 'string', enum: ['title', 'author', 'publicationYear'], default: 'title')),
-            new Query(name: 'sortDirection', schema: new Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSearch'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortBy'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortDirection'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Attachment books.json in the import format', content: new OA\MediaType(

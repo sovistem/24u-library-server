@@ -33,4 +33,19 @@ final class TokenPairTest extends TestCase
         $pair = new TokenPair(new TokenOptions(32, 900, 28800), $now, $end);
         self::assertEquals($end, $pair->accessExpiresAt);
     }
+
+    /** Lifetimes round down, so a session ending in under a second never yields Max-Age=1. */
+    public function testSecondsUntilRoundsDown(): void
+    {
+        $now = new DateTimeImmutable('2026-01-01T07:59:59.999999Z');
+        $pair = new TokenPair(new TokenOptions(32, 900, 28800), $now, new DateTimeImmutable('2026-01-01T08:00:00Z'));
+        self::assertSame(0, $pair->secondsUntil($pair->sessionExpiresAt));
+
+        $start = new DateTimeImmutable('2026-01-01T00:00:00.250000Z');
+        $fresh = new TokenPair(new TokenOptions(32, 900, 28800), $start, $start->modify('+8 hours'));
+        self::assertSame(900, $fresh->secondsUntil($fresh->accessExpiresAt));
+        self::assertSame(28800, $fresh->secondsUntil($fresh->sessionExpiresAt));
+        self::assertSame(1, $fresh->secondsUntil(new DateTimeImmutable('2026-01-01T00:00:01.250000Z')));
+        self::assertSame(0, $fresh->secondsUntil(new DateTimeImmutable('2026-01-01T00:00:01.249999Z')));
+    }
 }

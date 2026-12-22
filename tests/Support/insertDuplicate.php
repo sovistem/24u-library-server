@@ -15,7 +15,7 @@ $db = PdoFactory::create(IntegrationDatabase::options());
 $db->exec('SET SESSION innodb_lock_wait_timeout = 10');
 echo $db->query('SELECT CONNECTION_ID()')->fetchColumn(), PHP_EOL;
 try {
-    $book = new BookWrite($argv[1], '', 'Čapek', 1936, null, null);
+    $book = new BookWrite($_SERVER['argv'][1], '', 'Čapek', 1936, null, null);
     (new CatalogRepository($db))->insert(Uuid::uuid7()->toString(), $book);
     exit(1);
 } catch (DuplicateBookException) {

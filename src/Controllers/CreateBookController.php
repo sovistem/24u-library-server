@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Books\BookService;
+use Library\Bootstrap\Routes;
 use Library\Http\AuthenticationMiddleware;
 use Library\Http\BookRequest;
 use OpenApi\Spec as OA;
@@ -74,10 +76,7 @@ final readonly class CreateBookController
             $this->input->body($request),
             $request->getAttribute(AuthenticationMiddleware::USER_ID)
         );
-        $response->getBody()->write(json_encode($book, JSON_THROW_ON_ERROR));
-
-        return $response->withStatus(201)
-            ->withHeader('Location', '/api/books/' . $book['id'])
-            ->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, $book, 201)
+            ->withHeader('Location', Routes::BOOKS_PATH . '/' . $book['id']);
     }
 }

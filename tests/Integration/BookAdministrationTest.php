@@ -127,6 +127,7 @@ final class BookAdministrationTest extends TestCase
         self::assertNotNull($new);
         $handler = new TestHandler();
         $container->get(LoggerInterface::class)->setHandlers([$handler]);
+        $created = null;
         $expected = ['create' => 201, 'import' => 200, 'update' => 200, 'delete' => 204];
         foreach ($this->writes() as $name => $request) {
             $request = $request->withHeader('Authorization', 'Bearer ' . $new->access())

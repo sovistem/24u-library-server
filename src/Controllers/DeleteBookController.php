@@ -5,7 +5,7 @@ namespace Library\Controllers;
 
 use Library\Books\BookService;
 use Library\Http\AuthenticationMiddleware;
-use Library\Http\BookRequest;
+use Library\Http\BookId;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Schema;
 use Psr\Http\Message\ResponseInterface;
@@ -35,7 +35,7 @@ final readonly class DeleteBookController
     )]
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $id = BookRequest::id($request, $args['id']);
+        $id = BookId::fromRoute($request, $args['id']);
         if (!$this->books->delete($id, $request->getAttribute(AuthenticationMiddleware::USER_ID))) {
             throw new HttpNotFoundException($request);
         }

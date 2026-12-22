@@ -8,7 +8,6 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use Slim\Exception\HttpForbiddenException;
 
 final readonly class CsrfMiddleware implements MiddlewareInterface
 {
@@ -19,7 +18,7 @@ final readonly class CsrfMiddleware implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         if ($request->getHeaderLine('X-CSRF-Protection') !== '1' || !$this->trusted($request)) {
-            throw new HttpForbiddenException($request);
+            throw new ApiProblemException($request, 403, 'CSRF_FAILED');
         }
 
         return $handler->handle($request);

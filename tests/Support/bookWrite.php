@@ -14,9 +14,9 @@ $db->exec('SET SESSION innodb_lock_wait_timeout = 10');
 
 // The parent observes this connection while the write waits for its row lock.
 echo $db->query('SELECT CONNECTION_ID()')->fetchColumn(), PHP_EOL;
-$request = (new ServerRequestFactory())->createServerRequest($argv[1], '/api/books/' . $argv[2])
+$request = (new ServerRequestFactory())->createServerRequest($_SERVER['argv'][1], '/api/books/' . $_SERVER['argv'][2])
     ->withHeader('Authorization', 'Bearer ' . trim(fgets(STDIN)));
-if ($argv[1] === 'PUT') {
+if ($_SERVER['argv'][1] === 'PUT') {
     $request = $request->withHeader('Content-Type', 'application/json');
     $request->getBody()->write(stream_get_contents(STDIN));
 }

@@ -175,7 +175,7 @@ Tělo obsahuje přímo bajty JSON v UTF-8 se stejnou obálkou a položkami BookW
 
 ## Auth DTO
 
-Krok 5.4 implementuje `POST /api/auth/login`. Login vyžaduje application/json a neprázdná textová pole username (max. 100 znaků) a password. Heslo se před ověřením neořezává. Úspěch vrací 200, JSON s access tokenem a Set-Cookie pro refresh. Čas zbývající do expirace se zaokrouhluje dolů, proto může být expiresIn při výchozím nastavení 899.
+Krok 5.4 implementuje `POST /api/auth/login`. Login vyžaduje application/json a neprázdná textová pole username (max. 100 znaků) a password. Heslo se před ověřením neořezává. Úspěch vrací 200, JSON s access tokenem a Set-Cookie pro refresh. Čas zbývající do expirace se počítá od okamžiku vydání podle hodin databáze a zaokrouhluje dolů na celé sekundy. Při výchozím nastavení je expiresIn 900, méně jen tehdy, když relace končí dříve.
 
 Krok 5.5 implementuje `GET /api/auth/me`. Vyžaduje jedinou hlavičku `Authorization: Bearer <accessToken>` (OpenAPI `bearerAuth`). Úspěch vrací 200 s poli id, username, givenNames a familyName. Při chybě autentizace vrací 401 UNAUTHORIZED ve formátu Problem Details a `WWW-Authenticate: Bearer realm="library"`. Při odmítnutí předloženého tokenu správného formátu přidá `error="invalid_token"`. Úspěch i chyba mají `Cache-Control: no-store`. Endpoint neobnovuje relaci ani nemění cookie.
 

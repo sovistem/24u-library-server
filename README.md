@@ -320,6 +320,8 @@ If bootstrap fails before Slim can handle a request, the entry point returns a g
 
 Slim returns `application/problem+json` for routing and controller exceptions, even when the client requests HTML. The response omits exception messages and stack traces regardless of `app.debug`. Use `requestId` to find the corresponding log entry. It matches the `X-Request-ID` response header.
 
+[HttpErrorHandler](src/Logging/HttpErrorHandler.php) picks the status and the stable `code` from the exception type, never from the URL. Throw [ApiProblemException](src/Http/ApiProblemException.php) with a status and code (for example `401 LOGIN_FAILED`) when an endpoint needs a specific public code; domain exceptions such as `DuplicateBookException` are mapped in the handler. Other errors get the generic code of their status, for example `NOT_FOUND`.
+
 ```json
 {"type":"about:blank","title":"Not Found","status":404,"code":"NOT_FOUND","requestId":"019b1234-5678-7abc-8901-234567890abc"}
 ```
@@ -374,7 +376,7 @@ Set `logging.output` to `file` for daily rotation. The default `logging.file.pat
 
 Slim logs HTTP exceptions with a fixed message, status code and exception class. Client errors use notice and server errors use error. Bootstrap failures before the logger exists still use PHP's error log. Use static messages and explicitly selected safe context fields. Monolog does not automatically redact arbitrary context. Never pass exception objects, credentials, tokens, cookies, headers, raw URLs or request bodies to the logger.
 
-Slim generates a fresh UUID v7 for each request and returns it in `X-Request-ID`, including on handled errors. Incoming IDs are always ignored, even when valid. Handlers can read `$request->getAttribute('requestId')`.
+Slim generates a fresh UUID v7 for each request and returns it in `X-Request-ID`, including on handled errors. Incoming IDs are always ignored, even when valid. Handlers can read `$request->getAttribute(RequestLoggingMiddleware::REQUEST_ID)`.
 
 Under `logging.request`, `enabled` controls the info-level completion record. Its status code reflects the final response. `includeDuration` adds elapsed milliseconds (`durationMs`) measured around the Slim pipeline, excluding response transmission. `includeRequestId` adds `requestId` to completion and exception records. All three default to true. Disabling completion records leaves exception logging and the response header active.
 
@@ -388,6 +390,12 @@ vendor/bin/phpunit
 composer test -- --filter ConfigurationLoaderTest
 vendor/bin/yaml-lint config
 composer validate
+```
+
+Static analysis runs PHPStan at level 5 over `src`, `tests`, `bin` and `public` ([phpstan.neon](phpstan.neon)). Level 5 checks types, nulls and unknown methods; higher levels would additionally require array value types on every signature. PHPStan is a dev dependency and is not installed in the Docker image.
+
+```sh
+composer analyse
 ```
 
 The first two commands run the same suite. Use the filter to focus on file loading, environment precedence and typed configuration. Run `composer audit --locked` separately to check dependency advisories.
@@ -418,7 +426,7 @@ For browser printing, try `curl 'http://localhost:8080/api/books/print?search=fr
 
 Administrators can sign in, add, edit and delete books, and import JSON files. Run `vendor/bin/phpunit --filter BookImport --fail-on-all-issues` to check the file limits, envelope and per-book validation without a database. The [example file](examples/books.json) and [schema](examples/books.schema.json) define version 1 of the import format with a limit of 5 MiB and 1000 books. Export is optional.
 
-The backend uses Slim 4 and PSR-7. Composer also provides PHP-DI, Symfony YAML, phpdotenv, Monolog, Phinx, Respect/Validation, ramsey/uuid, swagger-php and PHPUnit. The separate frontend targets Vue 3, Vite, TypeScript, PrimeVue, SCSS, Router, Pinia, Axios and vue-i18n.
+The backend uses Slim 4 and PSR-7. Composer also provides PHP-DI, Symfony YAML, phpdotenv, Monolog, Phinx, Respect/Validation, ramsey/uuid, swagger-php, and PHPUnit and PHPStan for development. The separate frontend targets Vue 3, Vite, TypeScript, PrimeVue, SCSS, Router, Pinia, Axios and vue-i18n.
 
 The local Compose configuration passes the same value to PHP as `DB_NAME` and to MariaDB as `MARIADB_DATABASE` for initialization. Changing this value later does not rename a database on an existing volume.
 

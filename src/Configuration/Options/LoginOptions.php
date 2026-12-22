@@ -8,7 +8,7 @@ use Library\Configuration\Environment;
 
 final readonly class LoginOptions
 {
-    /** @param list<string> $trustedOrigins */
+    /** @param array<mixed> $trustedOrigins Validated here: comes straight from YAML or the environment. */
     public function __construct(
         Environment $environment,
         public array $trustedOrigins,

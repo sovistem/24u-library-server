@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Library\Http;
 
 use Library\Auth\TokenPair;
+use Library\Bootstrap\Routes;
 use Library\Configuration\Options\LoginOptions;
 use OpenApi\Spec\Property;
 use OpenApi\Spec\Schema;
@@ -24,14 +25,12 @@ final class TokenResponse
 {
     public static function write(ResponseInterface $response, TokenPair $pair, LoginOptions $options): ResponseInterface
     {
-        $maxAge = $pair->remainingSeconds($pair->sessionExpiresAt);
-        $expiresIn = $pair->remainingSeconds($pair->accessExpiresAt);
-        $response->getBody()->write(json_encode([
+        $maxAge = $pair->secondsUntil($pair->sessionExpiresAt);
+        $expiresIn = $pair->secondsUntil($pair->accessExpiresAt);
+        return JsonResponse::write($response, [
             'accessToken' => $pair->access(),
             'expiresIn' => $expiresIn,
-        ], JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json')
+        ])
             ->withHeader('Cache-Control', 'no-store')
             ->withHeader('Set-Cookie', self::cookie($options, $pair->refresh(), $maxAge));
     }
@@ -46,7 +45,7 @@ final class TokenResponse
     private static function cookie(LoginOptions $options, #[SensitiveParameter] string $value, int $maxAge): string
     {
         return $options->refreshTokenName . '=' . $value
-            . "; Path=/api/auth; Max-Age=$maxAge; HttpOnly; SameSite=Lax"
+            . '; Path=' . Routes::AUTH_PATH . "; Max-Age=$maxAge; HttpOnly; SameSite=Lax"
             . ($options->secure ? '; Secure' : '');
     }
 }

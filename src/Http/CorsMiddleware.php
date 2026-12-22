@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Http;
 
+use Library\Bootstrap\Routes;
 use Library\Configuration\Options\CorsOptions;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -29,7 +30,7 @@ final readonly class CorsMiddleware implements MiddlewareInterface
             // A preflight never invokes the route, even when no permission is granted.
             $response = $this->responses->createResponse(204)
                 ->withHeader('Vary', 'Access-Control-Request-Method, Access-Control-Request-Headers');
-            if (str_starts_with($request->getUri()->getPath(), '/api/auth/')) {
+            if (str_starts_with($request->getUri()->getPath(), Routes::AUTH_PATH . '/')) {
                 $response = $response->withHeader('Cache-Control', 'no-store');
             }
             $method = $request->getHeaderLine('Access-Control-Request-Method');

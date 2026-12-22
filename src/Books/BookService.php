@@ -3,18 +3,18 @@ declare(strict_types=1);
 
 namespace Library\Books;
 
-use PDO;
+use Library\Database\MariaDbError;
+use Library\Database\Transaction;
 use PDOException;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
-use Throwable;
 
 final readonly class BookService
 {
     public function __construct(
         private CatalogRepository $catalog,
         private LoggerInterface $logger,
-        private PDO $db
+        private Transaction $transaction
     ) {
     }
 
@@ -30,21 +30,17 @@ final readonly class BookService
     /** Keep the comparison, write and returned detail consistent under concurrent edits. */
     public function update(string $id, BookWrite $book, string $userId): ?array
     {
-        $this->db->beginTransaction();
-        try {
+        $changed = false;
+        $detail = $this->transaction->run(function () use ($id, $book, &$changed): ?array {
             $detail = $this->catalog->findById($id, forUpdate: true);
-            $changed = $detail !== null && !$book->matches($detail);
-            if ($changed) {
-                $this->catalog->update($id, $book);
-                $detail = $this->catalog->findById($id);
+            if ($detail === null || $book->matches($detail)) {
+                return $detail;
             }
-            $this->db->commit();
-        } catch (Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
-        }
+            $this->catalog->update($id, $book);
+            $changed = true;
+
+            return $this->catalog->findById($id);
+        });
 
         if ($changed) {
             $this->logger->info('Book updated', ['bookId' => $id, 'userId' => $userId]);
@@ -69,23 +65,19 @@ final readonly class BookService
     {
         $imported = 0;
         $duplicates = 0;
-        $this->db->beginTransaction();
         try {
-            foreach ($batch->books as $book) {
-                try {
-                    $this->catalog->insert(Uuid::uuid7()->toString(), $book);
-                    ++$imported;
-                } catch (DuplicateBookException) {
-                    ++$duplicates;
+            $this->transaction->run(function () use ($batch, &$imported, &$duplicates): void {
+                foreach ($batch->books as $book) {
+                    try {
+                        $this->catalog->insert(Uuid::uuid7()->toString(), $book);
+                        ++$imported;
+                    } catch (DuplicateBookException) {
+                        ++$duplicates;
+                    }
                 }
-            }
-            $this->db->commit();
-        } catch (Throwable $error) {
-            // InnoDB may already have rolled back the victim of a deadlock.
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            if ($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1213) {
+            });
+        } catch (PDOException $error) {
+            if (MariaDbError::is($error, MariaDbError::DEADLOCK)) {
                 throw new ImportDeadlockException(previous: $error);
             }
             throw $error;

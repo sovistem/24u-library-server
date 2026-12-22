@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Library\Auth;
 
 use Library\Users\AdminRepository;
+use PDOException;
 use SensitiveParameter;
 
 final readonly class LoginService
@@ -21,9 +22,24 @@ final readonly class LoginService
         #[SensitiveParameter] string $address,
         #[SensitiveParameter] ?string $previousRefresh
     ): ?TokenPair {
+        try {
+            return $this->attempt($username, $password, $address, $previousRefresh);
+        } catch (PDOException $error) {
+            // Fail closed: a database problem must never look like a wrong password or skip the limiter.
+            throw new LoginUnavailableException($error);
+        }
+    }
+
+    private function attempt(
+        string $username,
+        #[SensitiveParameter] string $password,
+        #[SensitiveParameter] string $address,
+        #[SensitiveParameter] ?string $previousRefresh
+    ): ?TokenPair {
         $reservation = $this->attempts->reserve($address);
         $account = $this->admins->credentials($username);
         $hash = $account['password_hash'] ?? $this->dummyHash();
+        // Verify first, even for unknown users, so response time does not reveal which usernames exist.
         if (!password_verify($password, $hash) || $account === null) {
             return null;
         }

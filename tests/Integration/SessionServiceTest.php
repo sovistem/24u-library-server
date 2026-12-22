@@ -3,12 +3,14 @@ declare(strict_types=1);
 
 namespace Library\Tests\Integration;
 
+use Library\Database\Transaction;
 use Library\Auth\LoginAttemptRepository;
 use Library\Auth\SessionRepository;
 use Library\Auth\SessionService;
 use Library\Bootstrap\ContainerFactory;
 use Library\Database\PdoFactory;
 use Library\Tests\Support\IntegrationDatabase;
+use Library\Tests\Support\UuidAssertions;
 use Library\Tests\Support\TestConfiguration;
 use Library\Users\AdminRepository;
 use PDO;
@@ -50,7 +52,7 @@ final class SessionServiceTest extends TestCase
         $first = $this->service->start($this->user);
         $row = $this->db->query('SELECT s.id, s.access_token_hash, r.token_hash
             FROM auth_sessions s JOIN refresh_tokens r ON r.session_id = s.id')->fetch();
-        self::assertSame(7, Uuid::fromString($row['id'])->getFields()->getVersion());
+        UuidAssertions::assertVersion7($row['id']);
         self::assertTrue(hash('sha256', $first->access(), true) === $row['access_token_hash']);
         self::assertTrue(hash('sha256', $first->refresh(), true) === $row['token_hash']);
         self::assertSame($this->user, $this->service->userIdForAccess($first->access()));
@@ -141,7 +143,7 @@ final class SessionServiceTest extends TestCase
             }
         };
         $config = TestConfiguration::create();
-        $service = new SessionService($db, new SessionRepository($db), $config->tokens,
+        $service = new SessionService(new Transaction($db), new SessionRepository($db), $config->tokens,
             new LoginAttemptRepository($db, $config->login));
         try {
             $service->refresh($first->refresh());

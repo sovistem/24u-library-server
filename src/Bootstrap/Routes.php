@@ -24,6 +24,10 @@ use Slim\Interfaces\RouteCollectorProxyInterface;
 /** Register the HTTP routes on a Slim application or route group. */
 final class Routes
 {
+    /** Also the refresh-cookie Path, so the browser sends the cookie only to these routes. */
+    public const string AUTH_PATH = '/api/auth';
+    public const string BOOKS_PATH = '/api/books';
+
     /** Map API paths to their controller classes. */
     public static function register(RouteCollectorProxyInterface $routes, SwaggerOptions $swagger): void
     {
@@ -31,19 +35,19 @@ final class Routes
         $routes->get('/api/capabilities', CapabilitiesController::class);
         $routes->get('/api/statistics', [CatalogController::class, 'statistics']);
 
-        $routes->get('/api/books', CatalogController::class);
-        $routes->post('/api/books', CreateBookController::class)->add(AuthenticationMiddleware::class);
-        $routes->get('/api/books/print', [CatalogController::class, 'printList']);
-        $routes->post('/api/books/import', ImportBooksController::class)->add(AuthenticationMiddleware::class);
-        $routes->get('/api/books/export', ExportBooksController::class)->add(AuthenticationMiddleware::class);
-        $routes->get('/api/books/{id}', [CatalogController::class, 'detail']);
-        $routes->put('/api/books/{id}', UpdateBookController::class)->add(AuthenticationMiddleware::class);
-        $routes->delete('/api/books/{id}', DeleteBookController::class)->add(AuthenticationMiddleware::class);
+        $routes->get(self::BOOKS_PATH, CatalogController::class);
+        $routes->post(self::BOOKS_PATH, CreateBookController::class)->add(AuthenticationMiddleware::class);
+        $routes->get(self::BOOKS_PATH . '/print', [CatalogController::class, 'printList']);
+        $routes->post(self::BOOKS_PATH . '/import', ImportBooksController::class)->add(AuthenticationMiddleware::class);
+        $routes->get(self::BOOKS_PATH . '/export', ExportBooksController::class)->add(AuthenticationMiddleware::class);
+        $routes->get(self::BOOKS_PATH . '/{id}', [CatalogController::class, 'detail']);
+        $routes->put(self::BOOKS_PATH . '/{id}', UpdateBookController::class)->add(AuthenticationMiddleware::class);
+        $routes->delete(self::BOOKS_PATH . '/{id}', DeleteBookController::class)->add(AuthenticationMiddleware::class);
 
-        $routes->post('/api/auth/login', LoginController::class)->add(CsrfMiddleware::class);
-        $routes->post('/api/auth/refresh', RefreshController::class)->add(CsrfMiddleware::class);
-        $routes->post('/api/auth/logout', LogoutController::class)->add(CsrfMiddleware::class);
-        $routes->get('/api/auth/me', MeController::class)->add(AuthenticationMiddleware::class);
+        $routes->post(self::AUTH_PATH . '/login', LoginController::class)->add(CsrfMiddleware::class);
+        $routes->post(self::AUTH_PATH . '/refresh', RefreshController::class)->add(CsrfMiddleware::class);
+        $routes->post(self::AUTH_PATH . '/logout', LogoutController::class)->add(CsrfMiddleware::class);
+        $routes->get(self::AUTH_PATH . '/me', MeController::class)->add(AuthenticationMiddleware::class);
 
         if ($swagger->enabled) {
             $routes->get('/api/openapi.json', [SwaggerController::class, 'document']);

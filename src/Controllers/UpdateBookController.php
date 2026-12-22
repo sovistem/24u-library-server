@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Books\BookService;
 use Library\Http\AuthenticationMiddleware;
+use Library\Http\BookId;
 use Library\Http\BookRequest;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Schema;
@@ -45,7 +47,7 @@ final readonly class UpdateBookController
     )]
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $id = BookRequest::id($request, $args['id']);
+        $id = BookId::fromRoute($request, $args['id']);
         $book = $this->books->update(
             $id,
             $this->input->body($request),
@@ -55,8 +57,6 @@ final readonly class UpdateBookController
             throw new HttpNotFoundException($request);
         }
 
-        $response->getBody()->write(json_encode($book, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, $book);
     }
 }

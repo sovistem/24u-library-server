@@ -9,6 +9,7 @@ use Library\Logging\LoggerFactory;
 use Library\Tests\Support\TestConfiguration;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Formatter\LineFormatter;
+use Monolog\Handler\StreamHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +49,9 @@ final class LoggerFactoryTest extends TestCase
 
         self::assertInstanceOf(Logger::class, $logger);
         $handler = $logger->getHandlers()[0];
+        if (!$handler instanceof StreamHandler) {
+            self::fail('Expected a stream handler.');
+        }
         self::assertSame('php://stderr', $handler->getUrl());
         self::assertInstanceOf($formatter, $handler->getFormatter());
     }

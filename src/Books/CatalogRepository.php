@@ -8,9 +8,15 @@ use DateTimeZone;
 use PDO;
 use PDOException;
 use PDOStatement;
+use Library\Database\MariaDbError;
 
 final readonly class CatalogRepository
 {
+    /** Unique key name defined in database/migrations/20261216000005_create_books.php. */
+    private const string IDENTITY_KEY = 'uq_books_identity';
+
+    private const string LIST_COLUMNS = 'id, title, author_given_names, author_family_name, publication_year, rating';
+
     public function __construct(private PDO $db)
     {
     }
@@ -22,10 +28,11 @@ final readonly class CatalogRepository
 
     public function page(CatalogQuery $query): array
     {
-        [$where, $values] = $this->filter($query->search);
         $total = $this->count($query->search);
+        $offset = ($query->page - 1) * $query->pageSize;
+        $rows = $this->select(self::LIST_COLUMNS, $query, ' LIMIT ? OFFSET ?', [$query->pageSize, $offset]);
 
-        return ['items' => $this->items($query, $where, $values, paginate: true), 'pagination' => [
+        return ['items' => array_map($this->listItem(...), $rows), 'pagination' => [
             'page' => $query->page,
             'pageSize' => $query->pageSize,
             'totalItems' => $total,
@@ -35,9 +42,7 @@ final readonly class CatalogRepository
 
     public function forPrint(CatalogQuery $query): array
     {
-        [$where, $values] = $this->filter($query->search);
-
-        return $this->items($query, $where, $values, paginate: false);
+        return array_map($this->listItem(...), $this->select(self::LIST_COLUMNS, $query));
     }
 
     public function count(string $search): int
@@ -52,58 +57,50 @@ final readonly class CatalogRepository
     /** Return matching books in catalog order as import items (BookWrite), without IDs and timestamps. */
     public function forExport(CatalogQuery $query): array
     {
-        [$where, $values] = $this->filter($query->search);
-        $rows = $this->db->prepare(<<<SQL
-            SELECT title, author_given_names, author_family_name, publication_year, annotation, rating
-            FROM books $where ORDER BY {$this->orderBy($query)}, id ASC
-            SQL);
-        $rows->execute($values);
-        $books = [];
-        foreach ($rows as $row) {
-            $books[] = [
-                'title' => $row['title'],
-                'author' => ['givenNames' => $row['author_given_names'], 'familyName' => $row['author_family_name']],
-                'publicationYear' => (int) $row['publication_year'],
-                'annotation' => $row['annotation'],
-                'rating' => $row['rating'] === null ? null : (float) $row['rating'],
-            ];
-        }
+        $rows = $this->select(
+            'title, author_given_names, author_family_name, publication_year, annotation, rating',
+            $query
+        );
 
-        return $books;
+        return array_map(fn (array $row): array => [
+            'title' => $row['title'],
+            'author' => $this->author($row),
+            'publicationYear' => (int) $row['publication_year'],
+            'annotation' => $row['annotation'],
+            'rating' => $this->rating($row),
+        ], $rows);
+    }
+
+    /**
+     * Run the shared catalog query: search filter, then allowlisted order with ID as a tie-breaker.
+     *
+     * @param string $columns Constant column list from this class, never request input.
+     */
+    private function select(string $columns, CatalogQuery $query, string $suffix = '', array $extraValues = []): array
+    {
+        [$where, $values] = $this->filter($query->search);
+        $statement = $this->db->prepare(
+            "SELECT $columns FROM books $where ORDER BY {$this->orderBy($query)}, id ASC$suffix"
+        );
+        $statement->execute([...$values, ...$extraValues]);
+
+        return $statement->fetchAll();
     }
 
     /** Sort columns come from an allowlist only; ID keeps equal values in a stable order. */
     private function orderBy(CatalogQuery $query): string
     {
-        $direction = $query->sortDirection === 'desc' ? 'DESC' : 'ASC';
-
-        return match ($query->sortBy) {
-            'title' => "title $direction",
-            'author' => "author_family_name $direction, author_given_names $direction",
-            'publicationYear' => "publication_year $direction",
+        $direction = match ($query->sortDirection) {
+            SortDirection::Asc => 'ASC',
+            SortDirection::Desc => 'DESC',
         };
-    }
 
-    private function items(CatalogQuery $query, string $where, array $values, bool $paginate): array
-    {
-        $sql = <<<SQL
-            SELECT id, title, author_given_names, author_family_name, publication_year, rating
-            FROM books $where ORDER BY {$this->orderBy($query)}, id ASC
-            SQL;
-        if ($paginate) {
-            $sql .= ' LIMIT ? OFFSET ?';
-            $values[] = $query->pageSize;
-            $values[] = ($query->page - 1) * $query->pageSize;
-        }
-
-        $rows = $this->db->prepare($sql);
-        $rows->execute($values);
-        $items = [];
-        foreach ($rows as $row) {
-            $items[] = $this->listItem($row);
-        }
-
-        return $items;
+        // A new CatalogSort case without a branch here fails loudly (UnhandledMatchError), never silently.
+        return match ($query->sortBy) {
+            CatalogSort::Title => "title $direction",
+            CatalogSort::Author => "author_family_name $direction, author_given_names $direction",
+            CatalogSort::PublicationYear => "publication_year $direction",
+        };
     }
 
     public function findById(string $id, bool $forUpdate = false): ?array
@@ -169,8 +166,8 @@ final readonly class CatalogRepository
         try {
             $statement->execute($values);
         } catch (PDOException $error) {
-            if (($error->errorInfo[1] ?? null) === 1062
-                && str_ends_with($error->errorInfo[2] ?? '', "for key 'uq_books_identity'")) {
+            if (MariaDbError::is($error, MariaDbError::DUPLICATE_KEY)
+                && str_ends_with($error->errorInfo[2] ?? '', "for key '" . self::IDENTITY_KEY . "'")) {
                 throw new DuplicateBookException(previous: $error);
             }
             throw $error;
@@ -196,10 +193,21 @@ final readonly class CatalogRepository
         return [
             'id' => $row['id'],
             'title' => $row['title'],
-            'author' => ['givenNames' => $row['author_given_names'], 'familyName' => $row['author_family_name']],
+            'author' => $this->author($row),
             'publicationYear' => (int) $row['publication_year'],
-            'rating' => $row['rating'] === null ? null : (float) $row['rating'],
+            'rating' => $this->rating($row),
         ];
+    }
+
+    private function author(array $row): array
+    {
+        return ['givenNames' => $row['author_given_names'], 'familyName' => $row['author_family_name']];
+    }
+
+    /** DECIMAL arrives as a string from PDO. */
+    private function rating(array $row): ?float
+    {
+        return $row['rating'] === null ? null : (float) $row['rating'];
     }
 
     /** Each word must match at least one field. Keep accent folding local to this query. */

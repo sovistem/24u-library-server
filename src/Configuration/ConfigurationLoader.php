@@ -38,19 +38,8 @@ final class ConfigurationLoader
      */
     public function load(): Configuration
     {
-        $local = $this->loadDotenv();
-        $environment = $this->resolveEnvironment($local);
-        if ($environment === Environment::Development && is_file($this->projectRoot . '/.env.ide')) {
-            // Never mix an external database address with Compose credentials.
-            $ide = $this->loadDotenv('.env.ide');
-            foreach (['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD'] as $name) {
-                if (!isset($ide[$name]) || trim($ide[$name]) === '') {
-                    throw new ConfigurationException("$name is required in .env.ide.");
-                }
-                $local[$name] = $ide[$name];
-            }
-        }
-        $settings = $this->loadYamlSettings($environment);
+        [$local, $environment, $settings] = $this->readSources();
+        $local = $this->applyIdeOverrides($environment, $local);
 
         $origin = $this->environmentValue('AUTH_TRUSTED_ORIGIN', $local);
 
@@ -145,7 +134,11 @@ final class ConfigurationLoader
         );
     }
 
-    /** Validate a YAML value before passing it to a typed constructor. */
+    /**
+     * Validate a YAML value before passing it to a typed constructor.
+     *
+     * @param 'string'|'int'|'bool'|'array' $type
+     */
     private function required(#[SensitiveParameter] array $settings, string $path, string $type): string|int|bool|array
     {
         $value = $settings;
@@ -157,7 +150,13 @@ final class ConfigurationLoader
             $value = $value[$key];
         }
 
-        if (get_debug_type($value) !== $type) {
+        $valid = match ($type) {
+            'string' => is_string($value),
+            'int' => is_int($value),
+            'bool' => is_bool($value),
+            'array' => is_array($value),
+        };
+        if (!$valid) {
             throw new ConfigurationException("$path must have type $type.");
         }
 
@@ -172,16 +171,13 @@ final class ConfigurationLoader
      */
     public function loadSettings(): array
     {
-        $environment = $this->resolveEnvironment($this->loadDotenv());
-
-        return $this->loadYamlSettings($environment);
+        return $this->readSources()[2];
     }
 
     /** Keep startup secrets out of the HTTP configuration and DI container. */
     public function loadAdmin(): ?AdminOptions
     {
-        $local = $this->loadDotenv();
-        $settings = $this->loadYamlSettings($this->resolveEnvironment($local));
+        [$local, , $settings] = $this->readSources();
         if (!$this->required($settings, 'initialization.admin.enabled', 'bool')) {
             return null;
         }
@@ -193,6 +189,40 @@ final class ConfigurationLoader
             familyName: $this->required($settings, 'initialization.admin.familyName', 'string'),
             password: $this->environmentValue('INITIAL_ADMIN_PASSWORD', $local)
         );
+    }
+
+    /**
+     * Read .env, select the environment from it (or the runtime) and merge the matching YAML files.
+     *
+     * @return array{0: array<string, string|null>, 1: Environment, 2: array<string, mixed>}
+     */
+    private function readSources(): array
+    {
+        $local = $this->loadDotenv();
+        $environment = $this->resolveEnvironment($local);
+
+        return [$local, $environment, $this->loadYamlSettings($environment)];
+    }
+
+    /**
+     * In development, an optional .env.ide points the app at a database reachable from the IDE.
+     * It must define the complete connection, so an external address is never mixed with Compose credentials.
+     */
+    private function applyIdeOverrides(Environment $environment, #[SensitiveParameter] array $local): array
+    {
+        if ($environment !== Environment::Development || !is_file($this->projectRoot . '/.env.ide')) {
+            return $local;
+        }
+
+        $ide = $this->loadDotenv('.env.ide');
+        foreach (['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD'] as $name) {
+            if (!isset($ide[$name]) || trim($ide[$name]) === '') {
+                throw new ConfigurationException("$name is required in .env.ide.");
+            }
+            $local[$name] = $ide[$name];
+        }
+
+        return $local;
     }
 
     /** An explicitly empty value must reach the parser instead of selecting a fallback. */
@@ -267,7 +297,7 @@ final class ConfigurationLoader
     /** Merge nested mappings in place and replace lists and scalar values in full. */
     private function mergeSections(stdClass $base, stdClass $overrides): void
     {
-        foreach ($overrides as $key => $value) {
+        foreach (get_object_vars($overrides) as $key => $value) {
             $current = $base->$key ?? null;
 
             if ($current instanceof stdClass && $value instanceof stdClass) {

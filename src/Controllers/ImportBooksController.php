@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Books\BookService;
 use Library\Http\AuthenticationMiddleware;
 use Library\Http\BookImportUpload;
@@ -68,8 +69,6 @@ final readonly class ImportBooksController
     {
         $batch = $this->upload->validate($request);
         $result = $this->books->import($batch, $request->getAttribute(AuthenticationMiddleware::USER_ID));
-        $response->getBody()->write(json_encode($result, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, $result);
     }
 }

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Configuration\Options\ImportOptions;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Property;
@@ -49,14 +50,12 @@ final readonly class CapabilitiesController
     )]
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $response->getBody()->write(json_encode([
+        return JsonResponse::write($response, [
             'import' => [
                 'maxFileSizeBytes' => $this->import->maxFileSizeBytes,
                 'maxItems' => $this->import->maxItems,
             ],
             'export' => ['enabled' => true],
-        ], JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        ]);
     }
 }

@@ -6,15 +6,14 @@ namespace Library\Auth;
 use DateTimeImmutable;
 use DateTimeZone;
 use Library\Configuration\Options\TokenOptions;
-use PDO;
+use Library\Database\Transaction;
 use Ramsey\Uuid\Uuid;
 use SensitiveParameter;
-use Throwable;
 
 final readonly class SessionService
 {
     public function __construct(
-        private PDO $db,
+        private Transaction $transaction,
         private SessionRepository $sessions,
         private TokenOptions $options,
         private LoginAttemptRepository $attempts
@@ -30,7 +29,7 @@ final readonly class SessionService
         $previousId = $previousRefresh === null ? null
             : $this->sessions->sessionIdForRefresh(TokenPair::digest($previousRefresh));
 
-        return $this->transaction(function () use ($userId, $previousId, $reservation): TokenPair {
+        return $this->transaction->run(function () use ($userId, $previousId, $reservation): TokenPair {
             if ($reservation !== null) {
                 $this->attempts->remove($reservation);
             }
@@ -63,14 +62,14 @@ final readonly class SessionService
             return null;
         }
 
-        return $this->transaction(function () use ($id, $hash): ?TokenPair {
+        return $this->transaction->run(function () use ($id, $hash): ?TokenPair {
             $session = $this->sessions->lockRefresh($id, $hash);
             if ($session === null) {
                 return null;
             }
 
             $now = $this->sessions->now();
-            $end = new DateTimeImmutable($session['expires_at'], new DateTimeZone('UTC'));
+            $end = $this->utc($session['expires_at']);
             if ($end <= $now) {
                 return null;
             }
@@ -78,7 +77,7 @@ final readonly class SessionService
                 $this->sessions->revoke($session['id']);
                 return null;
             }
-            if ($session['refresh_expires_at'] <= $now->format('Y-m-d H:i:s.u')) {
+            if ($this->utc($session['refresh_expires_at']) <= $now) {
                 return null;
             }
 
@@ -89,12 +88,19 @@ final readonly class SessionService
         });
     }
 
-    /** False means two valid credentials identified different sessions. */
+    /**
+     * Revoke the session identified by the refresh cookie (or by the Bearer token when no cookie is sent).
+     *
+     * Returns true (logout is idempotent) when: there is no cookie; the cookie is unknown, already
+     * revoked or expired; or the session was revoked now. Returns false only when the cookie and a
+     * still-active Bearer token belong to different sessions (HTTP 409).
+     */
     public function logout(
         #[SensitiveParameter] ?string $refresh,
         #[SensitiveParameter] ?string $access = null
     ): bool {
         if ($refresh === null) {
+            // No cookie: fall back to the Bearer token, if any.
             if ($access !== null) {
                 $this->sessions->revokeAccess(TokenPair::digest($access));
             }
@@ -104,24 +110,16 @@ final readonly class SessionService
         $hash = TokenPair::digest($refresh);
         $id = $this->sessions->sessionIdForRefresh($hash);
         if ($id === null) {
-            return true;
+            return true; // Unknown cookie: nothing to revoke.
         }
 
-        return $this->transaction(function () use ($id, $hash, $access): bool {
+        return $this->transaction->run(function () use ($id, $hash, $access): bool {
             $session = $this->sessions->lockRefresh($id, $hash);
-            if ($session === null) {
-                return true;
+            if ($session === null || $this->isExpired($session)) {
+                return true; // Already revoked or expired.
             }
-
-            $now = $this->sessions->now()->format('Y-m-d H:i:s.u');
-            if ($session['expires_at'] <= $now || $session['refresh_expires_at'] <= $now) {
-                return true;
-            }
-            if ($access !== null && $session['consumed_at'] === null) {
-                $bearer = $this->sessions->activeAccess(TokenPair::digest($access));
-                if ($bearer !== null && $bearer['id'] !== $session['id']) {
-                    return false;
-                }
+            if ($this->bearerBelongsToOtherSession($session, $access)) {
+                return false;
             }
 
             $this->sessions->revoke($session['id']);
@@ -129,19 +127,28 @@ final readonly class SessionService
         });
     }
 
-    private function transaction(#[SensitiveParameter] callable $operation): mixed
+    /** Either the whole session or this refresh token has passed its deadline. */
+    private function isExpired(array $session): bool
     {
-        $this->db->beginTransaction();
-        try {
-            $result = $operation();
-            $this->db->commit();
+        $now = $this->sessions->now();
 
-            return $result;
-        } catch (Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
+        return $this->utc($session['expires_at']) <= $now || $this->utc($session['refresh_expires_at']) <= $now;
+    }
+
+    /** A consumed cookie no longer proves the current session, so only a fresh one is compared. */
+    private function bearerBelongsToOtherSession(array $session, #[SensitiveParameter] ?string $access): bool
+    {
+        if ($access === null || $session['consumed_at'] !== null) {
+            return false;
         }
+        $bearer = $this->sessions->activeAccess(TokenPair::digest($access));
+
+        return $bearer !== null && $bearer['id'] !== $session['id'];
+    }
+
+    /** DB timestamps are stored as UTC without a zone suffix. */
+    private function utc(string $timestamp): DateTimeImmutable
+    {
+        return new DateTimeImmutable($timestamp, new DateTimeZone('UTC'));
     }
 }

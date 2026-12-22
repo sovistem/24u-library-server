@@ -1,6 +1,6 @@
 # Library – registr technických rozhodnutí
 
-Revize 6 | 18. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
+Revize 7 | 22. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh** = dosud neschváleno; **Otevřeno** = vyžaduje rozhodnutí či odpověď. Schválený design není důkaz implementace. Původní návrhy SQLite, serverové session, samostatné entity autora a monorepa jsou překonány.
 
 ## 1. Stack, architektura a prostředí
 
@@ -26,7 +26,7 @@ Revize 6 | 18. 12. 2026. **Potvrzeno** = dohodnuto nebo vyžadováno; **Návrh**
 | D-18 | Transakce | Orchestrace v aplikační vrstvě | Potvrzeno |
 | D-19 | Schéma | Změny výhradně Phinx migracemi | Potvrzeno |
 | D-20 | Configuration & Metadata | YAML/Symfony YAML, PHP dotenv, typed readonly Options, CORS, metadata | Potvrzeno |
-| D-21 | Validation | Respect/Validation, samostatné request validátory | Potvrzeno |
+| D-21 | Validation | Respect/Validation, samostatné request validátory | Potvrzeno; 22. 12. 2026 upřesněno: Respect pro typy a délky, čisté PHP jen tam, kde Respect pravidlo nevyjádří (krok 0,5 u ratingu, konečná čísla, JSON objekt vs. pole) |
 | D-22 | Logging | Monolog, PSR-3, Request ID, strukturované logy | Potvrzeno |
 | D-23 | Secrets & Initialization | .env mimo Git, runtime env, GitHub Secrets/Variables, idempotentní inicializace admina | Potvrzeno |
 | D-24 | Datový model | Pět tabulek, autor v knize, UUID v7, bez scheduleru | Potvrzeno; detail viz DATA_MODEL.md |
@@ -167,3 +167,7 @@ Nginx předá `/api` i `/api/*` beze změny cesty a dotazu, včetně autentizač
 **Oddělený vývoj.** Vite na `localhost:10000`, PHP na `localhost:8080` a volitelná samostatná MariaDB podle `.env.ide` zůstávají podporované. Společná sestava nečte `.env.ide`; bez `.env.ide` sdílí režim IDE s Compose tentýž svazek `database`. Při současném provozu je třeba zvolit volný port. `APP_PORT` nahradil `BACKEND_PORT` (Nginx v Compose, PHP server v režimu IDE).
 
 **Doplnění při implementaci.** `PUBLIC_ORIGIN` (výchozí `http://localhost:${APP_PORT}`) je jediný zdroj veřejného originu: Compose z něj vytvoří `config.js` klienta (Compose `configs`, bez přestavby image) a předá jej backendu jako `AUTH_TRUSTED_ORIGIN`. Lokální HTTP vyžaduje `APP_ENV=development`; produkce přijme jen HTTPS origin, TLS ukončí proxy před Nginx. Vstupní skript backendu je `docker/start.sh`.
+
+## D-43 – statická analýza, 22. 12. 2026
+
+**Potvrzeno majitelem.** PHPStan 2 jako dev závislost, úroveň 5 (`phpstan.neon`, `composer analyse`) nad `src`, `tests`, `bin` a `public`. Úroveň 6+ by vyžadovala typy hodnot polí u všech signatur a přinesla hlavně šum. Nálezy se opravují v kódu, bez ignore komentářů a baseline. Kontrola stylu (phpcs/PHP-CS-Fixer) se nezavádí. Docker image PHPStan neobsahuje (`--no-dev`).

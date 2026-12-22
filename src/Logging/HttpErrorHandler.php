@@ -4,12 +4,14 @@ declare(strict_types=1);
 namespace Library\Logging;
 
 use Library\Auth\LoginLimitException;
+use Library\Auth\LoginUnavailableException;
 use Library\Books\DuplicateBookException;
 use Library\Books\ExportLimitException;
 use Library\Books\ImportDeadlockException;
+use Library\Bootstrap\Routes;
+use Library\Http\ApiProblemException;
 use Library\Http\BearerAuthenticationException;
 use Library\Http\ValidationException;
-use PDOException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LogLevel;
 use Slim\Exception\HttpException;
@@ -35,7 +37,7 @@ final class HttpErrorHandler extends ErrorHandler
         if ($this->exception instanceof LoginLimitException) {
             return $this->exception->retryAfter === null ? 503 : 429;
         }
-        if ($this->exception instanceof PDOException && $this->request->getUri()->getPath() === '/api/auth/login') {
+        if ($this->exception instanceof LoginUnavailableException) {
             return 503;
         }
 
@@ -54,7 +56,7 @@ final class HttpErrorHandler extends ErrorHandler
             $response = $response->withHeader('Allow', implode(', ', $this->exception->getAllowedMethods()));
         }
 
-        if (str_starts_with($this->request->getUri()->getPath(), '/api/auth/')) {
+        if (str_starts_with($this->request->getUri()->getPath(), Routes::AUTH_PATH . '/')) {
             $response = $response->withHeader('Cache-Control', 'no-store');
         }
         if ($this->exception instanceof BearerAuthenticationException) {
@@ -72,26 +74,8 @@ final class HttpErrorHandler extends ErrorHandler
             'type' => 'about:blank',
             'title' => $response->getReasonPhrase(),
             'status' => $this->statusCode,
-            'code' => match ($this->statusCode) {
-                400 => 'INVALID_JSON',
-                401 => $this->request->getUri()->getPath() === '/api/auth/login' ? 'LOGIN_FAILED' : 'UNAUTHORIZED',
-                403 => str_starts_with($this->request->getUri()->getPath(), '/api/auth/') ? 'CSRF_FAILED' : 'FORBIDDEN',
-                413 => 'PAYLOAD_TOO_LARGE',
-                415 => 'UNSUPPORTED_MEDIA_TYPE',
-                429 => 'RATE_LIMITED',
-                503 => 'SERVICE_UNAVAILABLE',
-                404 => 'NOT_FOUND',
-                405 => 'METHOD_NOT_ALLOWED',
-                409 => match (true) {
-                    $this->exception instanceof DuplicateBookException => 'DUPLICATE_BOOK',
-                    $this->request->getUri()->getPath() === '/api/auth/logout' => 'AUTH_SESSION_CONFLICT',
-                    default => 'HTTP_409',
-                },
-                422 => $this->exception instanceof ExportLimitException ? 'EXPORT_LIMIT_EXCEEDED' : 'VALIDATION_FAILED',
-                500 => 'INTERNAL_SERVER_ERROR',
-                default => 'HTTP_' . $this->statusCode,
-            },
-            'requestId' => $this->request->getAttribute('requestId'),
+            'code' => $this->errorCode(),
+            'requestId' => $this->request->getAttribute(RequestLoggingMiddleware::REQUEST_ID),
         ];
         if ($this->exception instanceof ValidationException) {
             $problem['errors'] = $this->exception->errors;
@@ -101,13 +85,37 @@ final class HttpErrorHandler extends ErrorHandler
         return $response;
     }
 
+    /** Specific exceptions name their code; everything else gets the generic code of its status. */
+    private function errorCode(): string
+    {
+        return match (true) {
+            $this->exception instanceof ApiProblemException => $this->exception->errorCode,
+            $this->exception instanceof DuplicateBookException => 'DUPLICATE_BOOK',
+            $this->exception instanceof ExportLimitException => 'EXPORT_LIMIT_EXCEEDED',
+            default => match ($this->statusCode) {
+                400 => 'INVALID_JSON',
+                401 => 'UNAUTHORIZED',
+                403 => 'FORBIDDEN',
+                404 => 'NOT_FOUND',
+                405 => 'METHOD_NOT_ALLOWED',
+                413 => 'PAYLOAD_TOO_LARGE',
+                415 => 'UNSUPPORTED_MEDIA_TYPE',
+                422 => 'VALIDATION_FAILED',
+                429 => 'RATE_LIMITED',
+                500 => 'INTERNAL_SERVER_ERROR',
+                503 => 'SERVICE_UNAVAILABLE',
+                default => 'HTTP_' . $this->statusCode,
+            },
+        };
+    }
+
     /** Exception messages and request data may contain credentials or user input. */
     protected function writeToErrorLog(): void
     {
         $level = $this->statusCode >= 500 ? LogLevel::ERROR : LogLevel::NOTICE;
 
         $this->logger->log($level, 'HTTP request failed', [
-            ...$this->request->getAttribute('requestLogContext', []),
+            ...$this->request->getAttribute(RequestLoggingMiddleware::LOG_CONTEXT, []),
             'statusCode' => $this->statusCode,
             'exceptionType' => $this->exception::class,
         ]);

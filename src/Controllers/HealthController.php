@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use OpenApi\Spec as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -35,9 +36,6 @@ final class HealthController
     )]
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $response->getBody()->write(json_encode(['status' => 'ok'], JSON_THROW_ON_ERROR));
-
-        //just thinking of tweak - will we use this for all returned response? what about some helper which do this for us, something like JsonResponse($response); depends on how we are about to handle errors
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, ['status' => 'ok']);
     }
 }

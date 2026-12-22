@@ -16,7 +16,7 @@ final class CatalogQueryTest extends TestCase
         $word = str_repeat('ř', 255);
         $query = CatalogQuery::fromArray(['search' => " $word "]);
         self::assertSame($word, $query->search);
-        self::assertSame([1, 10, 'title', 'asc'], [$query->page, $query->pageSize, $query->sortBy, $query->sortDirection]);
+        self::assertSame([1, 10, 'title', 'asc'], [$query->page, $query->pageSize, $query->sortBy->value, $query->sortDirection->value]);
     }
 
     /** Reject overflow even if the page number alone fits a native integer. */

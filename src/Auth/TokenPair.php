@@ -13,7 +13,6 @@ final readonly class TokenPair
 {
     private SensitiveParameterValue $access;
     private SensitiveParameterValue $refresh;
-    private int $issuedAtNs;
     public DateTimeImmutable $accessExpiresAt;
 
     public function __construct(
@@ -21,7 +20,6 @@ final readonly class TokenPair
         public DateTimeImmutable $issuedAt,
         public DateTimeImmutable $sessionExpiresAt
     ) {
-        $this->issuedAtNs = hrtime(true);
         $this->access = new SensitiveParameterValue(bin2hex(random_bytes($options->tokenLengthBytes)));
         $this->refresh = new SensitiveParameterValue(bin2hex(random_bytes($options->tokenLengthBytes)));
         $this->accessExpiresAt = min(
@@ -40,13 +38,19 @@ final readonly class TokenPair
         return $this->refresh->getValue();
     }
 
-    /** Count whole seconds from the DB-issued lifetime without relying on the PHP wall clock. */
-    public function remainingSeconds(DateTimeImmutable $deadline): int
+    /**
+     * Whole seconds from issuance (DB clock) to the deadline, rounded down (SECURITY.md);
+     * used for expiresIn and cookie Max-Age.
+     */
+    public function secondsUntil(DateTimeImmutable $deadline): int
     {
-        $elapsed = (hrtime(true) - $this->issuedAtNs) / 1_000_000_000;
-        $lifetime = (float) $deadline->format('U.u') - (float) $this->issuedAt->format('U.u');
+        $seconds = $deadline->getTimestamp() - $this->issuedAt->getTimestamp();
+        // Borrow one second when the deadline's fraction is smaller, e.g. 08:00:00.0 - 07:59:59.9 = 0 s.
+        if ((int) $deadline->format('u') < (int) $this->issuedAt->format('u')) {
+            --$seconds;
+        }
 
-        return max(0, (int) ($lifetime - $elapsed));
+        return max(0, $seconds);
     }
 
     /** Hash the exact hex representation sent to the client. */

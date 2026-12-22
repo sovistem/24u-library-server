@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use JsonException;
 use Library\Auth\LoginInput;
 use Library\Auth\LoginService;
 use Library\Configuration\Options\LoginOptions;
+use Library\Http\ApiProblemException;
 use Library\Http\TokenResponse;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Property;
@@ -14,8 +16,6 @@ use OpenApi\Spec\Schema;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Exception\HttpBadRequestException;
-use Slim\Exception\HttpException;
-use Slim\Exception\HttpUnauthorizedException;
 
 final readonly class LoginController
 {
@@ -55,10 +55,7 @@ final readonly class LoginController
     )]
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $type = explode(';', $request->getHeaderLine('Content-Type'), 2)[0];
-        if (strtolower(trim($type)) !== 'application/json') {
-            throw new HttpException($request, code: 415);
-        }
+        JsonResponse::requireContentType($request, 'application/json');
         try {
             $input = LoginInput::fromJson((string) $request->getBody());
         } catch (JsonException) {
@@ -73,7 +70,7 @@ final readonly class LoginController
             is_string($previous) ? $previous : null
         );
         if ($pair === null) {
-            throw new HttpUnauthorizedException($request);
+            throw new ApiProblemException($request, 401, 'LOGIN_FAILED');
         }
 
         return TokenResponse::write($response, $pair, $this->options);

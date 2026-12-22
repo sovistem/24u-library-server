@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Http\AuthenticationMiddleware;
 use Library\Http\BearerAuthenticationException;
 use Library\Users\AdminRepository;
@@ -47,9 +48,7 @@ final readonly class MeController
             throw new BearerAuthenticationException($request, invalidToken: true);
         }
 
-        $response->getBody()->write(json_encode($user, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json')
+        return JsonResponse::write($response, $user)
             ->withHeader('Cache-Control', 'no-store');
     }
 }

@@ -21,10 +21,7 @@ final readonly class BookImportUpload
 
     public function validate(ServerRequestInterface $request): ValidatedBookImport
     {
-        $type = explode(';', $request->getHeaderLine('Content-Type'), 2)[0];
-        if (strtolower(trim($type)) !== 'multipart/form-data') {
-            throw new HttpException($request, code: 415);
-        }
+        JsonResponse::requireContentType($request, 'multipart/form-data');
 
         $files = $request->getUploadedFiles();
         $file = $files['file'] ?? null;
@@ -72,9 +69,12 @@ final readonly class BookImportUpload
             $stream->rewind();
         }
         $json = '';
-        while (!$stream->eof()) {
+        while (true) {
             $chunk = $stream->read(min(8192, $limit + 1 - strlen($json)));
-            if ($chunk === '' && !$stream->eof()) {
+            if ($chunk === '') {
+                if ($stream->eof()) {
+                    break;
+                }
                 throw new RuntimeException('Cannot read uploaded file.');
             }
             $json .= $chunk;

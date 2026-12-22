@@ -530,3 +530,36 @@ Externí otázky jsou uzavřené. Zbývá ověřit čistou instalaci, Docker a f
 - One-time cleanup: removed 36 orphaned `library-(test|setup|stack)-*_database` volumes (~5.9 GB) and 505 MB of build cache; the dev volume `24u-library-server_database` was kept.
 - Verified: `sh tests/Docker/compose.sh` and `sh tests/Docker/stack.sh` → exit 0; afterwards no test volume, image (backend + frontend) or network remains. `setup.sh`, `migrations.sh` were only syntax-checked (`sh -n`) after the change, not run.
 - Full stack (`docker compose up --build -d --wait`, dev `.env`): all three services healthy, only Nginx published on 127.0.0.1:8080. Found that `/api/openapi.json` returned the Nginx 404 because the regex static-file location took priority over `location /api/`. Fixed in the client `docker/nginx.conf` (`location ^~ /api/`) and added an `API path with extension` check to `tests/Docker/stack.sh`. Verified: `sh tests/Docker/stack.sh` → exit 0 including the new check; on the dev stack `/api/openapi.json` → 200 application/json.
+
+## Readability refactor – 22. 12. 2026
+
+- New `Library\Database\Transaction::run()` replaces hand-written begin/commit/rollback in `BookService` (update, import), `SessionService` and `AdminInitializer`.
+- New `Library\Http\JsonResponse` (`write()`, `requireContentType()`) replaces repeated json_encode/Content-Type code in controllers, `TokenResponse`, `BookRequest`, `BookImportUpload`.
+- `TokenPair::remainingSeconds()` (hrtime-based) replaced by `secondsUntil()`: plain difference from the DB-issued time. `expiresIn`/Max-Age may now be up to the request duration longer (sub-second in practice).
+- `SessionService`: all expiry checks compare `DateTimeImmutable` (no string comparison); `logout()` documents its outcomes.
+- `CatalogQuery`: `positiveInteger()` returns `?int` instead of the 0 sentinel; the offset overflow check is named and commented. Behaviour and error codes are unchanged.
+- No API contract or schema change. Verified: `vendor/bin/phpunit` → OK (181 tests, 772 assertions, integration skipped); `sh tests/Docker/migrations.sh` → OK (78 integration tests, 1000 assertions). `tests/Docker/compose.sh`/`stack.sh` were not run.
+- Follow-up (same day): `SessionService::logout()` split into `isExpired()` and `bearerBelongsToOtherSession()`; `CatalogRepository` page/print/export share one `select()` (filter + allowlisted order + ID tie-break) and `author()`/`rating()` mapping; `ConfigurationLoader` reads .env/YAML via one `readSources()` and moves `.env.ide` handling to `applyIdeOverrides()`. No behaviour change. Verified again: `vendor/bin/phpunit` → OK (181 tests, 772 assertions); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions).
+- Minor cleanup (same day): removed empty `src/Enums/`; `BookRequest::id()` moved to `Library\Http\BookId::fromRoute()`; shared OpenAPI query parameters (`search`, `sortBy`, `sortDirection`) defined once as components in `src/OpenApi/CatalogParameters.php` and referenced from list/print/export (generated document verified equivalent after resolving `$ref`s); timing comment in `LoginService::login()`. Verified: `vendor/bin/phpunit` → OK (181 tests, 772 assertions); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions).
+- Docker verification of the refactor: `sh tests/Docker/compose.sh` → exit 0 ("Compose smoke test passed", 1000-book import in 3575 ms through Apache); `sh tests/Docker/stack.sh` → exit 0 (19 checks ok, "Full stack through Nginx passed"). No test volumes left afterwards.
+
+## Soft-reference cleanup – 22. 12. 2026
+
+- `HttpErrorHandler` no longer derives codes from the URL path. `ApiProblemException(request, status, code)` carries LOGIN_FAILED (LoginController), CSRF_FAILED (CsrfMiddleware) and AUTH_SESSION_CONFLICT (LogoutController). A database failure during login is wrapped by `LoginService` in `LoginUnavailableException` → 503 SERVICE_UNAVAILABLE (logged exceptionType changes from PDOException to LoginUnavailableException; the PDOException is kept as `previous`).
+- Single definitions: `Routes::AUTH_PATH`/`BOOKS_PATH` (routes, refresh-cookie Path, CORS, error handler, Location header); `RequestLoggingMiddleware::REQUEST_ID`/`LOG_CONTEXT`; `MariaDbError::DUPLICATE_KEY`/`DEADLOCK`; `CatalogRepository::IDENTITY_KEY`; enums `CatalogSort`, `SortDirection` used by `CatalogQuery`, `orderBy()` (exhaustive match) and the OpenAPI parameters.
+- New `tests/Unit/Logging/HttpErrorHandlerTest.php` (3 tests). Public API unchanged; OpenAPI document verified equivalent.
+- Verified: `vendor/bin/phpunit` → OK (184 tests, 775 assertions); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions); `sh tests/Docker/compose.sh` → exit 0; `sh tests/Docker/stack.sh` → exit 0 (19 checks ok).
+
+## PHPStan and validator rule – 22. 12. 2026
+
+- Owner decisions: validator style 4A (keep Respect/Validation per D-21, documented rule in `BookWriteValidator`); PHPStan approved; phpcs declined.
+- Added dev dependency `phpstan/phpstan` 2.4.1, `phpstan.neon` (level 5; src, tests, bin, public), `composer analyse`, README section. Not in the Docker image (`--no-dev`).
+- Fixed all 22 initial findings without ignores or baseline: possibly undefined variables (`BookWriteValidator`, `BookAdministrationTest`, `$argv` in support scripts), `ConfigurationLoader::required()` type check via explicit `match` plus `@param 'string'|'int'|'bool'|'array'` (PHPStan now checks every call's type literal), `mergeSections()` iterates `get_object_vars()`, `LoginOptions` docblock matches the runtime check, `BookImportUpload` read loop restructured, test narrowing (`DI\Container`, `StreamHandler`), shared `tests/Support/UuidAssertions::assertVersion7()`.
+- Verified: `composer analyse` → No errors; `vendor/bin/phpunit` → OK (184 tests, 775 assertions); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions); `sh tests/Docker/compose.sh` → exit 0; `sh tests/Docker/stack.sh` → exit 0 (19 checks ok). The final UuidAssertions change was re-verified with phpstan, phpunit and migrations.sh only.
+- Open, not caused by this work: `composer audit` reports 5 advisories in slim/slim (high: XML body parsing DoS, GHSA-h797-3cr3-pc3x) and slim/psr7 (medium/low header and cookie issues), published 19–21 Dec 2026. Update needs owner approval.
+
+## Documentation review before commit – 22. 12. 2026
+
+- Regression found and fixed: the earlier `TokenPair::secondsUntil()` simplification subtracted whole-second timestamps and could round a lifetime up by 1 s (e.g. 07:59:59.999999 → 08:00:00 gave 1), violating SECURITY.md "Max-Age zaokrouhlit dolů". Now rounds down via integer seconds with a microsecond borrow; new `TokenPairTest::testSecondsUntilRoundsDown`.
+- Docs updated: README (request-ID attribute constant, how error codes are chosen and `ApiProblemException`, PHPStan in the stack list), API_DESIGN (expiresIn is 900 by default, rounded down from the DB issue time), DECISIONS revision 7 (D-21 clarification, new D-43 PHPStan).
+- Verified: `composer analyse` → No errors; `vendor/bin/phpunit` → OK (185 tests, 780 assertions); `vendor/bin/phpunit tests/Http` → OK (6 tests); `sh tests/Docker/migrations.sh` → OK (78 tests, 1000 assertions); `sh tests/Docker/compose.sh` → exit 0; `sh tests/Docker/stack.sh` → exit 0 (19 checks ok).

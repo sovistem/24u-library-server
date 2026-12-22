@@ -9,6 +9,7 @@ use Library\Books\BookWrite;
 use Library\Books\CatalogRepository;
 use Library\Bootstrap\ApplicationFactory;
 use Library\Tests\Support\IntegrationDatabase;
+use Library\Tests\Support\UuidAssertions;
 use Library\Tests\Support\TestConfiguration;
 use Library\Users\AdminRepository;
 use PDO;
@@ -89,7 +90,7 @@ final class CreateBookTest extends TestCase
         self::assertSame(201, $response->getStatusCode());
         self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
         $detail = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(7, Uuid::fromString($detail['id'])->getFields()->getVersion());
+        UuidAssertions::assertVersion7($detail['id']);
         self::assertSame('Bílá nemoc', $detail['title']);
         self::assertSame(['givenNames' => 'Karel', 'familyName' => 'Čapek'], $detail['author']);
         self::assertSame(1937, $detail['publicationYear']);

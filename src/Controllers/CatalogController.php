@@ -3,9 +3,10 @@ declare(strict_types=1);
 
 namespace Library\Controllers;
 
+use Library\Http\JsonResponse;
 use Library\Books\CatalogQuery;
 use Library\Books\CatalogRepository;
-use Library\Http\BookRequest;
+use Library\Http\BookId;
 use OpenApi\Spec as OA;
 use OpenApi\Spec\Parameter\Query;
 use OpenApi\Spec\Property;
@@ -63,9 +64,7 @@ final readonly class CatalogController
     )]
     public function statistics(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $response->getBody()->write(json_encode(['totalBooks' => $this->catalog->totalBooks()], JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, ['totalBooks' => $this->catalog->totalBooks()]);
     }
 
     #[OA\Operation\Get(
@@ -76,9 +75,9 @@ final readonly class CatalogController
         parameters: [
             new Query(name: 'page', schema: new Schema(type: 'integer', minimum: 1, default: 1)),
             new Query(name: 'pageSize', schema: new Schema(type: 'integer', minimum: 1, maximum: 100, default: 10)),
-            new Query(name: 'search', schema: new Schema(type: 'string', maxLength: 255)),
-            new Query(name: 'sortBy', schema: new Schema(type: 'string', enum: ['title', 'author', 'publicationYear'], default: 'title')),
-            new Query(name: 'sortDirection', schema: new Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSearch'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortBy'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortDirection'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Matching books', content: new OA\MediaType\Json(
@@ -105,9 +104,7 @@ final readonly class CatalogController
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $query = CatalogQuery::fromArray($request->getQueryParams());
-        $response->getBody()->write(json_encode($this->catalog->page($query), JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, $this->catalog->page($query));
     }
 
     #[OA\Operation\Get(
@@ -116,9 +113,9 @@ final readonly class CatalogController
         summary: 'Get all matching books in catalog order for browser printing',
         tags: ['Books'],
         parameters: [
-            new Query(name: 'search', schema: new Schema(type: 'string', maxLength: 255)),
-            new Query(name: 'sortBy', schema: new Schema(type: 'string', enum: ['title', 'author', 'publicationYear'], default: 'title')),
-            new Query(name: 'sortDirection', schema: new Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSearch'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortBy'),
+            new OA\Parameter(ref: '#/components/parameters/CatalogSortDirection'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'All matching books without pagination', content: new OA\MediaType\Json(
@@ -138,10 +135,7 @@ final readonly class CatalogController
         $parameters = $request->getQueryParams();
         unset($parameters['page'], $parameters['pageSize']);
         $query = CatalogQuery::fromArray($parameters);
-        $payload = ['items' => $this->catalog->forPrint($query)];
-        $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, ['items' => $this->catalog->forPrint($query)]);
     }
 
     #[OA\Operation\Get(
@@ -161,13 +155,11 @@ final readonly class CatalogController
     )]
     public function detail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $book = $this->catalog->findById(BookRequest::id($request, $args['id']));
+        $book = $this->catalog->findById(BookId::fromRoute($request, $args['id']));
         if ($book === null) {
             throw new HttpNotFoundException($request);
         }
 
-        $response->getBody()->write(json_encode($book, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return JsonResponse::write($response, $book);
     }
 }
